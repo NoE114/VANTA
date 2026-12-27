@@ -63,3 +63,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Dummy-process test on Notepad: attach, module base, MZ, NT headers OK (machine 0x8664 x64, 6 sections).
 - Fixed two reader bugs found by the test: case-sensitive name match; decimal values printed with `0x` prefix (now true hex via `Hex()` helper).
 - Next: run reader against live Valorant (blocked on driver read path, ISS-010 verdict); IDA Task C captures from operator pending.
+
+## 2026-12-27 — Operator IDA session decoded
+
+- Operator ran IDA Free 9.5 on the shipping exe; load OK (547,384 functions; decompiler F5; image base 0x140000000). PDB fetch failed = expected (Riot publishes none).
+- Explained to operator: `_RDATA` auto-names = segment prefix; Lumina lines = plugin noise; `);Esp` = embedded-asset string fragments, not bait, not a signature.
+- String-search misses recorded as observation; retry protocol given (wait for analysis, include Unicode type, search fragments, screenshot empty results too).
+- Ledger section 3b added ("IDA session log"); committed.

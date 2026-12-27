@@ -44,6 +44,14 @@
 ### workflow_guide.png
 - Decorative workflow graphic (launch → compile → SDK headers → patch). No technical facts. Ignore for code.
 
+### IDA session log (2026-12-27, operator run)
+- IDA Free 9.5 loaded the PE successfully; image base segment 0x140000000-0x140001000; 547,384 functions parsed from .pdata; Hex-Rays decompiler loaded (hotkey F5). VERIFIED.
+- Microsoft PDB fetch failed ("Could not find PDB file VALORANT-Win64-Shipping.pdb") — expected: Riot publishes no PDBs. Not a fault. VERIFIED.
+- Auto-names `_RDATA:...` = IDA segment-prefix naming for unnamed .rdata items. Normal, not an error. VERIFIED.
+- "Invalid action name: Lumina..." lines = IDA Lumina plugin action-registry noise. Harmless. VERIFIED.
+- String search "UnrealWindow", "PlayerController", "SkeletalMeshComponent" → "not found" at search time. Observation pending retry (analysis may have been incomplete; retry with Unicode string type + fragment searches). UNVERIFIED conclusion.
+- ");Esp" fragments x3 in .rdata: UNVERIFIED — likely slices of embedded assets (CEF web-UI / minified JS / config blobs). Not a cheat signature; no bait evidence. Ignore unless context proves otherwise.
+
 ## 4. Pending live session (operator launches game)
 1. Confirm process name + PID + module base (VANTA probe).
 2. Confirm window class + title (VANTA probe).
