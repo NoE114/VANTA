@@ -30,3 +30,10 @@ That's it. Don't worry about what the answers mean.
 - Imports confirm this is the shipping UE4 build.
 - The saved `.i64`/`.bam` lets you reopen the same analysis on patch day without re-analyzing.
 - Everything gets cross-checked against live memory before it touches code (ledger rule in `recon/VALORANT_RECON.md`).
+
+## Why each step (plain English)
+- **Strings:** text baked into the program. Internal class names survive compilation. A photo proving "PlayerController" exists lets us anchor live-memory searches to it.
+- **Imports:** the list of Windows functions the game borrows. Confirms a normal Windows build and reveals system DLLs (guides our overlay renderer choice).
+- **Local types:** data structures IDA recognizes. Unreal's U*/F* naming families tell us which offset families to hunt.
+- **Save project:** analysis costs 10–40 minutes; the saved database makes patch-day restarts instant.
+- **Read-only rule:** we are observers, not authors. Editing IDA's view changes nothing in the game and pollutes our own analysis.
