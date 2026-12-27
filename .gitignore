@@ -1,0 +1,16 @@
+# secrets
+.env
+
+# build artifacts
+build/
+bin/
+*.obj
+*.exe
+*.pdb
+*.ilk
+.vs/
+
+# local installers (not source)
+vs_buildtools.exe
+vsdebsetup.exe
+vsinstaller.exe
