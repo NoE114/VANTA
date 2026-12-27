@@ -39,3 +39,11 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Interpretation: fresh IDA Free install, no license selected; empty table normal for free tier (decompiler bundled).
 - Guidance given: click Cancel to proceed with IDA Free, then File → Open the verified binary path. If IDA errors or closes, capture screenshot.
 - Status: awaiting operator's next screenshot / "game up" + Task C captures.
+
+## 2026-12-27 — Live probe (game up)
+
+- Operator: game launched, IDA accepted defaults, free/borrowed license OK.
+- Probe results (non-elevated shell): game process `VALORANT-Win64-Shipping` PID 20724; window class `UnrealWindow`, title `VALORANT `; Vanguard `vgk` still Running. Launcher procs identified (Riot Client/Electron etc.).
+- Blocked: module enum + RPM from non-elevated context (ISS-010). Elevated probe script written (`vanta_probe.ps1`), launching via UAC.
+- Ledger updated: ISS-008 resolved (class verified); ISS-010 opened.
+- Next: read elevated probe output → confirm base + RPM; then IDA Task C captures decode.

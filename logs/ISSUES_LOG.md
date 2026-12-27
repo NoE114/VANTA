@@ -47,13 +47,19 @@ Format: ID · symptom · root cause · fix · status. Reference IDs in commits a
 - **Status:** Open (before Phase 1 build system use).
 
 ## ISS-008 — Window class name unverified
-- **Symptom:** `esp.cpp` uses placeholder class `L"ValClient"`; Valorant is UE4-based (commonly `UnrealWindow`).
+- **Symptom:** `esp.cpp` used placeholder class `L"ValClient"`.
 - **Root cause:** Never verified against a live game.
-- **Fix:** Phase 1 recon — confirm real window class + process name live, then correct.
-- **Status:** Open.
+- **Fix:** Live probe 2026-12-27 confirmed class `UnrealWindow` (PID 20724). `esp.cpp` placeholder still to be corrected in code (Phase 3).
+- **Status:** Resolved 2026-12-27 (class verified; code fix pending Phase 3).
 
 ## ISS-009 — Local NtQueryInformationProcess shadows ntdll import
 - **Symptom:** `vanguard_bypass.cpp` defines its own `NtQueryInformationProcess`, shadowing the real ntdll export.
 - **Root cause:** Stub written without syscall consideration.
 - **Fix:** Phase 2 — rename stub or resolve real import via GetProcAddress; document syscall choice for manual-map driver work.
 - **Status:** Open (minor).
+
+## ISS-010 — Module enum + RPM blocked from non-elevated context
+- **Symptom:** On PID 20724 (protected game process): `MainModule` threw, `EnumProcessModulesEx` returned false, `CreateToolhelp32Snapshot` returned -1, `ReadProcessMemory` failed — while `OpenProcess(ALL_ACCESS)` succeeded.
+- **Root cause:** Hypothesis: game process is protected (Vanguard) and/or elevated; non-elevated caller denied. Unconfirmed.
+- **Fix:** Elevated probe run (vanta_probe.ps1 via UAC). If elevated context succeeds → integrity-level issue (run cheat elevated or request the right); if it still fails → process protection confirmed → driver-based reads are the primary path (validates PLAN.md architecture).
+- **Status:** Open (probe pending UAC approval).

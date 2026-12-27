@@ -21,10 +21,12 @@
 
 | Fact | Value | Status | Source / date |
 |---|---|---|---|
-| Process name | `VALORANT-Win64-Shipping.exe` (from binary filename; confirm live PID name when game runs) | UNVERIFIED | filename inference 2026-12-27 |
-| Scaffold's old name `val_client64.exe` | WRONG — do not use | VERIFIED wrong | binary filename differs, 2026-12-27 |
-| Window class | unknown; UE4 default is often `UnrealWindow` | UNVERIFIED (ISS-008) | — |
-| Module base address | pending live session | — | — |
+| Process name | `VALORANT-Win64-Shipping` (PID 20724 at probe time) | VERIFIED | live probe 2026-12-27 |
+| Scaffold's old name `val_client64.exe` | WRONG — do not use | VERIFIED wrong | live probe 2026-12-27 |
+| Game window | class `UnrealWindow`, title `VALORANT ` (trailing space), handle 263658 | VERIFIED | live probe 2026-12-27 (ISS-008 resolved) |
+| Secondary windows (same PID) | `D3DProxyWindow`, `DXGIWatchdogThreadWindow`, `Base_PowerMessageWindow`, `Chrome_WidgetWin_0` (CEF), `HiddenWndClass`, IME windows | VERIFIED | live probe 2026-12-27 |
+| Launcher processes | `Riot Client` (Electron/CEF), `RiotClientServices`, `RiotClientCrashHandler` — not cheat targets | VERIFIED | live probe 2026-12-27 |
+| Module base address | BLOCKED from non-elevated shell (module enum + RPM fail on protected process); elevated probe pending | OPEN | live probe 2026-12-27 (ISS-010) |
 
 ## 3. IDA captures (committed assets)
 
