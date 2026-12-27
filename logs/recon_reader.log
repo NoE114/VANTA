@@ -12,3 +12,5 @@ reader: driver(stub->rpm)
 PE header OK (MZ)
 NT signature 0x4550 machine 0x8664 sections 6
 done
+attached PID 17920 for 'VALORANT-Win64-Shipping'
+EnumProcessModulesEx failed

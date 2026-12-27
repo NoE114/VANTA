@@ -52,6 +52,19 @@
 - String search "UnrealWindow", "PlayerController", "SkeletalMeshComponent" → "not found" at search time. Observation pending retry (analysis may have been incomplete; retry with Unicode string type + fragment searches). UNVERIFIED conclusion.
 - ");Esp" fragments x3 in .rdata: UNVERIFIED — likely slices of embedded assets (CEF web-UI / minified JS / config blobs). Not a cheat signature; no bait evidence. Ignore unless context proves otherwise.
 
+### Live reader test vs Valorant (2026-12-27)
+- VantaRecon attached PID 17920 (`VALORANT-Win64-Shipping`), then `EnumProcessModulesEx` failed, exit 2. Confirms ISS-010 at tool level: user-mode module enumeration blocked on the protected process. VERIFIED.
+- WDK check: `Windows Kits\10\Include\10.0.28000.0\km` and `Windows Kits\10\Build` present → driver skeleton compilable with `cl /kernel` + km/shared includes, without the full WDK project system. VERIFIED.
+- IDA string retry (Unicode filter + fragments) still empty for PlayerController / UnrealWindow → shipping binary lacks those static strings. Phase 1 anchors must come from a **live memory scan** (cooked name table in memory), not exe strings. VERIFIED (operator report + IDA session).
+
+### Driver link (2026-12-28)
+- `build\vanta.sys` linked, exit 0. Link facts: `/DRIVER /SUBSYSTEM:NATIVE /ENTRY:DriverEntry`, default libs ON (memcpy / __security_cookie / __GSHandlerCheck_SEH), plus `ntoskrnl.lib wdm.lib BufferOverflowK.lib` from km x64 lib dir. VERIFIED.
+- Reproducible script: `driver\build_driver.bat` (compile + link one-shot).
+
+### Driver skeleton (2026-12-27)
+- `driver/vanta_driver.c` + `driver/vanta_ioctl.h` compile exit 0 with `cl /kernel /std:c17` + km/shared includes. VERIFIED.
+- Build facts: plain cl does not define `_AMD64_`/`_KERNEL_MODE` (WDK msbuild normally does); CLI `/D` of reserved names is ignored (C4117) → aliases live in source. Include order: `ntifs.h` before `ntddk.h` (wdm.h branches its typedefs on `_NTIFS_INCLUDED_`). VERIFIED.
+
 ## 4. Pending live session (operator launches game)
 1. Confirm process name + PID + module base (VANTA probe).
 2. Confirm window class + title (VANTA probe).

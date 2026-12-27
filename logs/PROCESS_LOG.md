@@ -70,3 +70,28 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Explained to operator: `_RDATA` auto-names = segment prefix; Lumina lines = plugin noise; `);Esp` = embedded-asset string fragments, not bait, not a signature.
 - String-search misses recorded as observation; retry protocol given (wait for analysis, include Unicode type, search fragments, screenshot empty results too).
 - Ledger section 3b added ("IDA session log"); committed.
+
+## 2026-12-27 — Phase 2 driver skeleton + live reader test
+
+- VantaRecon vs live Valorant: attach OK (PID 17920), `EnumProcessModulesEx` failed, exit 2 — confirms ISS-010 at tool level (user-mode enum blocked on protected process).
+- WDK check: km includes + Build dir present (Windows Kits 10.0.28000.0) → driver skeleton buildable with `cl /kernel`.
+- Wrote `driver/vanta_driver.c` + `driver/vanta_ioctl.h`: read-only, no hooks/threads, manual-map friendly, IOCTL_VANTA_READ/INFO, buffered I/O, KeStackAttachProcess + __try copy.
+- Next: compile driver object with `cl /kernel`; then manual-map loader (user-mode).
+
+## 2026-12-27 — Driver skeleton compiles
+
+- `cl /kernel /std:c17` + km/shared includes: exit 0 on `driver/vanta_driver.c`.
+- Findings logged: source-level arch aliases (CLI /D of reserved names ignored, C4117); ntifs-before-ntddk include order (wdm typedefs branch on _NTIFS_INCLUDED_).
+- Next: manual-map loader (user-mode) that maps the driver image and issues IOCTL_VANTA_READ against live Valorant.
+
+## 2026-12-28 — IDA string retry empty; anchors shift to live memory
+
+- Operator IDA retry (Unicode + fragments): PlayerController / UnrealWindow not found → shipping binary lacks those static strings.
+- Decision: Phase 1 anchors = live memory scan (cooked name table in memory), not exe strings. Recorded in ledger.
+- Next: link driver to .sys; manual-map loader.
+
+## 2026-12-28 — Driver links to .sys
+
+- `link /DRIVER /SUBSYSTEM:NATIVE /ENTRY:DriverEntry` + ntoskrnl/wdm/BufferOverflowK libs, default libs on → `build\vanta.sys`, exit 0.
+- Added `driver\build_driver.bat` (compile + link one-shot, vswhere-detected toolchain).
+- Next: loader (service-load path for test signing now, manual map later) + signing decision (test signing vs EV cert).
