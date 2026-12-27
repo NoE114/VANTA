@@ -43,8 +43,8 @@ Format: ID · symptom · root cause · fix · status. Reference IDs in commits a
 ## ISS-007 — CMake not installed
 - **Symptom:** `cmake` not on PATH; bundled CMake absent from VS 18 BuildTools layout.
 - **Root cause:** CMake component not installed with Build Tools.
-- **Fix:** Install via `winget install Kitware.CMake` (winget v1.30 available) or VS Installer component. Not blocking: direct `cl` builds work.
-- **Status:** Open (before Phase 1 build system use).
+- **Fix:** `winget install Kitware.CMake` — CMake 4.5.2 installed 2026-12-27. Note: shells spawned before install need a restart or full path for PATH pickup.
+- **Status:** Resolved 2026-12-27.
 
 ## ISS-008 — Window class name unverified
 - **Symptom:** `esp.cpp` used placeholder class `L"ValClient"`.

@@ -19,10 +19,17 @@ if not exist bin mkdir bin
 
 cl /O2 /std:c++17 /EHsc /Fe:bin\ValorantCheat.exe src\loader.cpp src\injector.cpp src\scanner.cpp src\vanguard_bypass.cpp src\auth.cpp src\esp.cpp user32.lib
 if errorlevel 1 (
-    echo [V] Build FAILED
+    echo [V] Build FAILED: ValorantCheat
     pause
     exit /b 1
 )
 
-echo [V] Build complete: bin\ValorantCheat.exe
+cl /O2 /std:c++17 /EHsc /Fe:bin\VantaRecon.exe src\recon_reader.cpp psapi.lib
+if errorlevel 1 (
+    echo [V] Build FAILED: VantaRecon
+    pause
+    exit /b 1
+)
+
+echo [V] Build complete: bin\ValorantCheat.exe + bin\VantaRecon.exe
 pause

@@ -18,3 +18,13 @@ target_link_libraries(ValorantCheat PRIVATE
     kernel32
     advapi32
 )
+
+add_executable(VantaRecon
+    src/recon_reader.cpp
+)
+
+target_link_libraries(VantaRecon PRIVATE
+    user32
+    kernel32
+    psapi
+)

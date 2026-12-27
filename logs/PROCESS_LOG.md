@@ -55,3 +55,11 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Verdict: driver-based reads are the primary path (validates PLAN.md §3 architecture). User-mode RPM retained as dev-mode fallback for dummy-process testing.
 - Ledger updated (section 2), ISS-010 resolved; committed and pushed.
 - Next: Phase 1 recon reader (C++, driver-read interface + dummy-process fallback); operator: IDA Task C captures; EV cert order reminder.
+
+## 2026-12-27 — Phase 1 reader built + dummy test
+
+- Wrote `src/recon_reader.cpp`: `IMemoryReader` abstraction (`RpmReader` + `DriverReader` stub documenting the Phase 2 IOCTL contract), attach-by-name (case-insensitive), psapi module resolution, PE/NT header sanity reads.
+- CMake 4.5.2 installed via winget (ISS-007 resolved).
+- Dummy-process test on Notepad: attach, module base, MZ, NT headers OK (machine 0x8664 x64, 6 sections).
+- Fixed two reader bugs found by the test: case-sensitive name match; decimal values printed with `0x` prefix (now true hex via `Hex()` helper).
+- Next: run reader against live Valorant (blocked on driver read path, ISS-010 verdict); IDA Task C captures from operator pending.
