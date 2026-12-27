@@ -32,3 +32,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Created `recon/VALORANT_RECON.md` (ledger) and `recon/IDA_GUIDE.md` (operator steps).
 - Fixed loader process name: `val_client64.exe` → `VALORANT-Win64-Shipping` (verified against binary filename).
 - Next: operator launches game → live probe; operator runs IDA Tasks B/C; I decode captures.
+
+## 2026-12-27 — Operator first IDA launch
+
+- Operator screenshot: IDA "License manager" dialog; default `idafree*.hexlic` pre-selected; Available licenses table empty; OK greyed out.
+- Interpretation: fresh IDA Free install, no license selected; empty table normal for free tier (decompiler bundled).
+- Guidance given: click Cancel to proceed with IDA Free, then File → Open the verified binary path. If IDA errors or closes, capture screenshot.
+- Status: awaiting operator's next screenshot / "game up" + Task C captures.
