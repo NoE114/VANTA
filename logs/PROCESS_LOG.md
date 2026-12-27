@@ -47,3 +47,11 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Blocked: module enum + RPM from non-elevated context (ISS-010). Elevated probe script written (`vanta_probe.ps1`), launching via UAC.
 - Ledger updated: ISS-008 resolved (class verified); ISS-010 opened.
 - Next: read elevated probe output → confirm base + RPM; then IDA Task C captures decode.
+
+## 2026-12-27 — Elevated probe verdict
+
+- v1 (elevated, ADMIN=True): OpenProcess OK; `CreateToolhelp32Snapshot(SNAPMODULE|SNAPMODULE32)` → -1 even elevated → module enumeration blocked → game process protected.
+- v2 (elevated): MainModule fields empty; RPM READ=0 → user-mode read path confirmed blocked.
+- Verdict: driver-based reads are the primary path (validates PLAN.md §3 architecture). User-mode RPM retained as dev-mode fallback for dummy-process testing.
+- Ledger updated (section 2), ISS-010 resolved; committed and pushed.
+- Next: Phase 1 recon reader (C++, driver-read interface + dummy-process fallback); operator: IDA Task C captures; EV cert order reminder.

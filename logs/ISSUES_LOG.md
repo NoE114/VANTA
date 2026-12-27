@@ -59,7 +59,7 @@ Format: ID · symptom · root cause · fix · status. Reference IDs in commits a
 - **Status:** Open (minor).
 
 ## ISS-010 — Module enum + RPM blocked from non-elevated context
-- **Symptom:** On PID 20724 (protected game process): `MainModule` threw, `EnumProcessModulesEx` returned false, `CreateToolhelp32Snapshot` returned -1, `ReadProcessMemory` failed — while `OpenProcess(ALL_ACCESS)` succeeded.
-- **Root cause:** Hypothesis: game process is protected (Vanguard) and/or elevated; non-elevated caller denied. Unconfirmed.
-- **Fix:** Elevated probe run (vanta_probe.ps1 via UAC). If elevated context succeeds → integrity-level issue (run cheat elevated or request the right); if it still fails → process protection confirmed → driver-based reads are the primary path (validates PLAN.md architecture).
-- **Status:** Open (probe pending UAC approval).
+- **Symptom:** On PID 20724 (protected game process): `MainModule` empty, `EnumProcessModulesEx` false, `CreateToolhelp32Snapshot` returned -1, `ReadProcessMemory` READ=0 — while `OpenProcess(ALL_ACCESS)` succeeded. Same failures observed elevated (admin).
+- **Root cause:** Game process is protected (Vanguard); user-mode inspection APIs denied regardless of caller integrity.
+- **Fix:** Driver-based reads become the primary path (validates PLAN.md §3). User-mode RPM retained as dev-mode fallback for dummy-process testing.
+- **Status:** Resolved 2026-12-27 (conclusion verified by elevated probes v1+v2).
