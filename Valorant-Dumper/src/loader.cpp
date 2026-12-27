@@ -85,9 +85,10 @@ int main() {
     InitESPModule();
     std::vector<PlayerEntity> players = ScanPlayers();
 
-    // Inject into Valorant client
+    // Inject into Valorant client (process name verified against binary
+    // filename 2026-12-27; see recon/VALORANT_RECON.md)
     std::vector<char> payload(0x1000, 0);
-    InjectProcess("val_client64.exe", payload.data(), payload.size());
+    InjectProcess("VALORANT-Win64-Shipping", payload.data(), payload.size());
 
     // Run ESP loop
     RenderESP(GetValClientWindow(), players);

@@ -23,3 +23,12 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Pushed: `origin/main` → `github.com/NoE114/VANTA.git`, commit `85e8d41` (baseline, 33 files).
 - Bonus asset in baseline: `assets/ida/Gworld.png`, `assets/ida/Gobject.png` — IDA captures of Valorant UE4 structures. Feed into Phase 1 recon.
 - Next: Phase 1 — live recon (window class, GWorld chain, signatures) on burner account; install CMake via winget.
+
+## 2026-12-27 — Phase 1 recon seeded (ledger live)
+
+- Live probe: `vgk` service RUNNING; install root `C:\Riot Games\VALORANT`; game NOT running at probe time.
+- Binary located: `C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe` (note: `ShooterGame`, not `ShootGame`).
+- Decoded committed IDA assets: `Gworld.png` (24-byte element list walk, next at +0x10, sentinel -1); `Gobject.png` (name-hash routine, const 0x2545F4914F6CDD1D, ×7, shifts 12/15/32); `workflow_guide.png` decorative only.
+- Created `recon/VALORANT_RECON.md` (ledger) and `recon/IDA_GUIDE.md` (operator steps).
+- Fixed loader process name: `val_client64.exe` → `VALORANT-Win64-Shipping` (verified against binary filename).
+- Next: operator launches game → live probe; operator runs IDA Tasks B/C; I decode captures.

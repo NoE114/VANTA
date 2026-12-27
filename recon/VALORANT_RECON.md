@@ -1,0 +1,52 @@
+# VALORANT RECON LEDGER — Project VANTA
+
+**Rule:** code may only consume rows marked **VERIFIED** (observed live on this machine) or **IDA-ASSET** rows cross-checked against live memory. **UNVERIFIED** rows are hypotheses, not facts. Every row carries a source and date. No "I remember" facts ever enter code.
+
+## Status legend
+- **VERIFIED** — observed live on this machine, this session.
+- **IDA-ASSET** — read from committed IDA captures (secondary source; cross-check live before code use).
+- **UNVERIFIED** — plausible from general UE4 knowledge; confirm before use.
+
+## 1. Environment
+
+| Fact | Value | Status | Source / date |
+|---|---|---|---|
+| Game install root | `C:\Riot Games\VALORANT` | VERIFIED | live probe 2026-12-27 |
+| Game binary | `C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe` | VERIFIED | live probe 2026-12-27 |
+| Directory spelling | `ShooterGame`, NOT `ShootGame` | VERIFIED | live probe 2026-12-27 (assumed path was wrong; ledger caught it) |
+| Vanguard kernel service | `vgk` — RUNNING | VERIFIED | live probe 2026-12-27 (anti-cheat active; all live tests must assume it is watching) |
+| Game running at probe time | NO | VERIFIED | live probe 2026-12-27 (window/process checks pending operator launch) |
+
+## 2. Process & window
+
+| Fact | Value | Status | Source / date |
+|---|---|---|---|
+| Process name | `VALORANT-Win64-Shipping.exe` (from binary filename; confirm live PID name when game runs) | UNVERIFIED | filename inference 2026-12-27 |
+| Scaffold's old name `val_client64.exe` | WRONG — do not use | VERIFIED wrong | binary filename differs, 2026-12-27 |
+| Window class | unknown; UE4 default is often `UnrealWindow` | UNVERIFIED (ISS-008) | — |
+| Module base address | pending live session | — | — |
+
+## 3. IDA captures (committed assets)
+
+### Gworld.png — decompiled pseudocode
+- Loop walks an array: element stride `0x18` (24 bytes).
+- QWORD compare at element `+0x00`; next-index DWORD at element `+0x10`; sentinel `0xFFFFFFFF` (-1) ends the walk.
+- Consistent with a UE4-style actor/entity array walker. Cross-check live before hardcoding anything.
+
+### Gobject.png — decompiled pseudocode
+- Name-hash style routine: 64-bit constant `0x2545F4914F6CDD1D`, multiply by 7, shifts `>>12`, `>>15`, `>>32`, XOR mixing.
+- Globals `qword_14D3E7180` / `qword_14D3E71B8` used as base pointers.
+- Suggests hashed-name lookup (UE4 FName-style). Cross-check live.
+
+### workflow_guide.png
+- Decorative workflow graphic (launch → compile → SDK headers → patch). No technical facts. Ignore for code.
+
+## 4. Pending live session (operator launches game)
+1. Confirm process name + PID + module base (VANTA probe).
+2. Confirm window class + title (VANTA probe).
+3. GWorld → GameState → actor chain offsets (signature scan, Phase 1 code).
+4. Bone array layout.
+5. Record every result as a VERIFIED row with date and probe output attached.
+
+## 5. Change log
+- 2026-12-27: ledger seeded; environment verified; IDA assets decoded; loader process-name fix applied (`val_client64.exe` → `VALORANT-Win64-Shipping`).
