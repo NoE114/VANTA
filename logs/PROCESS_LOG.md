@@ -126,3 +126,8 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Operator picked C (manual map) because no budget for EV cert. Rationale: mapped code raises no CodeIntegrity image-load event; sidesteps WHQL/signature wall under SB-on.
 - Skeleton built: src/manual_map.h + manual_map.cpp — PE parse, section copy, .reloc relocation, import resolve via injected callbacks (AllocFn/ResolveFn keep kernel-alloc primitive open), entry extraction. Compiles exit 0.
 - Open for next: kernel-allocation primitive (vulnerable-driver scan vs syscall-stub), kernel import resolver (ntoskrnl/wdm/hal exports), entry invocation, then manual-map + live scan.
+
+## 2026-12-28 — Primitive scout + game-state note
+
+- Vulnerable-driver scout: no known-vulnerable .sys among common set (AsrDrv103/104, capcom, gigapy, rtvoice, ene, txci); 433 .sys present. → primitive = syscall-stub (deterministic, machine-state-independent).
+- Operator guidance: anchor scan works from main menu (name table populated at engine init); live match/range only needed later for actor reads (ESP/aimbot). Game left on menu today.
