@@ -9,8 +9,8 @@
 #include <ntddk.h>
 #include "vanta_ioctl.h"
 
-#define HELPER_DEVICE_NAME L"\\Device\\VantaHelper"
-#define HELPER_LINK_NAME   L"\\??\\VantaHelper"
+#define HELPER_DEVICE_NAME L"\\Device\\VantaHelper2"
+#define HELPER_LINK_NAME   L"\\??\\VantaHelper2"
 
 static NTSTATUS HelperSimple(PDEVICE_OBJECT d, PIRP irp) {
     (void)d;
@@ -59,45 +59,31 @@ static NTSTATUS HelperDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         outLen = sizeof(VANTA_HELPER_CALL_OUT);
         break;
     }
+// Minimal LDR_DATA_TABLE_ENTRY layout (offsets are the stable WDK ones).
+typedef struct _VANTA_LDR {
+    LIST_ENTRY InMemoryOrderLinks;   // 0x00
+    CHAR       padInit[0x10];        // 0x10 InInitializationOrderLinks
+    PVOID      DllBase;              // 0x20
+    PVOID      EntryPoint;           // 0x28
+    ULONG      SizeOfImage;          // 0x30
+    UNICODE_STRING FullDllName;      // 0x38
+    UNICODE_STRING BaseDllName;      // 0x48
+} VANTA_LDR;
+extern LIST_ENTRY PsLoadedModuleList;
+
     case IOCTL_VANTA_HELPER_BASE: {
         if (loc->Parameters.DeviceIoControl.OutputBufferLength < sizeof(unsigned long long)) break;
         unsigned long long* out = (unsigned long long*)Irp->AssociatedIrp.SystemBuffer;
         *out = 0;
         __try {
-            ULONG retLen = 0;
-            NTSTATUS s = ZwQuerySystemInformation(11, NULL, 0, &retLen);
-            if (s == STATUS_INFO_LENGTH_MISMATCH && retLen > 0) {
-                PUCHAR buf = (PUCHAR)ExAllocatePoolWithTag(NonPagedPool, retLen, 'VANT');
-                if (buf) {
-                    if (ZwQuerySystemInformation(11, buf, retLen, &retLen) == STATUS_SUCCESS) {
-                        ULONG count = *(PULONG)buf;
-                        PUCHAR p0 = buf + 4;
-                        const ULONG STRIDE = 0x128;
-                        for (ULONG i = 0; i < count; i++) {
-                            PUCHAR e = p0 + i * STRIDE;
-                            // name: first printable run >= 6
-                            CHAR name[64]; ULONG nl = 0;
-                            for (ULONG o = 0; o + 6 < STRIDE && nl < 63; o++) {
-                                UCHAR c = e[o];
-                                if (c >= 0x20 && c < 0x7F) name[nl++] = (CHAR)c;
-                                else break;
-                            }
-                            name[nl] = 0;
-                            // base: kernel-range QWORD
-                            unsigned long long base = 0;
-                            for (ULONG o = 0; o + 8 <= STRIDE; o += 8) {
-                                unsigned long long v = *(unsigned long long*)(e + o);
-                                if (v >= 0xFFFF000000000000ULL) { base = v; break; }
-                            }
-                            if (nl && base) {
-                                // case-insensitive contains "ntoskrnl"
-                                UCHAR low[64]; for (ULONG k = 0; k < nl; k++) low[k] = (UCHAR)tolower((int)name[k]);
-                                low[nl] = 0;
-                                if (strstr((CHAR*)low, "ntoskrnl")) { *out = base; break; }
-                            }
-                        }
+            PLIST_ENTRY cur = &PsLoadedModuleList;
+            for (PLIST_ENTRY e = cur->Flink; e != cur && e != NULL; e = e->Flink) {
+                VANTA_LDR* ldr = CONTAINING_RECORD(e, VANTA_LDR, InMemoryOrderLinks);
+                if (ldr->BaseDllName.Length >= 12 && ldr->BaseDllName.Buffer) {
+                    if (_wcsnicmp(ldr->BaseDllName.Buffer, L"ntoskrnl.exe", 12) == 0) {
+                        *out = (unsigned long long)(unsigned long long)ldr->DllBase;
+                        break;
                     }
-                    ExFreePoolWithTag(buf, 'VANT');
                 }
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {

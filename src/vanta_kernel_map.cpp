@@ -94,25 +94,85 @@ static void FindNtBase() {
     }
 }
 
-// ---- ntoskrnl export parse via mapped datafile (name -> func RVA) ----
+// ---- ntoskrnl export parse (file-based primary, mapped fallback) ----
+static DWORD RvaToOff(const std::vector<IMAGE_SECTION_HEADER>& secs, DWORD rva) {
+    for (const IMAGE_SECTION_HEADER& s : secs) {
+        DWORD span = max(s.SizeOfRawData, s.Misc.VirtualSize);
+        if (rva >= s.VirtualAddress && rva < s.VirtualAddress + span)
+            return rva - s.VirtualAddress + s.PointerToRawData;
+    }
+    return rva;
+}
+
+static std::vector<IMAGE_SECTION_HEADER> ReadSections(std::ifstream& f, const IMAGE_NT_HEADERS64& nt, DWORD lfanew) {
+    DWORD secOff = lfanew + FIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+    std::vector<IMAGE_SECTION_HEADER> secs(nt.FileHeader.NumberOfSections);
+    f.seekg(secOff);
+    f.read((char*)secs.data(), (std::streamsize)(secs.size() * sizeof(IMAGE_SECTION_HEADER)));
+    return secs;
+}
+
+static void ParseNtExportsFile(const char* path) {
+    std::ifstream f(path, std::ios::binary);
+    std::cout << "[kmap] open " << path << " ok=" << (bool)f << "\n";
+    if (!f) return;
+    IMAGE_DOS_HEADER dos; f.read((char*)&dos, sizeof(dos));
+    std::cout << "[kmap] dos sig 0x" << std::hex << dos.e_magic << " lfanew 0x" << dos.e_lfanew << std::dec << "\n";
+    if (f.gcount() != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) return;
+    f.seekg(dos.e_lfanew);
+    IMAGE_NT_HEADERS64 nt; f.read((char*)&nt, sizeof(nt));
+    std::cout << "[kmap] nt sig 0x" << std::hex << nt.Signature
+              << " sections " << std::dec << nt.FileHeader.NumberOfSections << "\n";
+    if (f.gcount() != sizeof(nt) || nt.Signature != IMAGE_NT_SIGNATURE) return;
+    std::vector<IMAGE_SECTION_HEADER> secs = ReadSections(f, nt, dos.e_lfanew);
+    const IMAGE_DATA_DIRECTORY& ed = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (ed.VirtualAddress == 0) return;
+    DWORD edOff = RvaToOff(secs, ed.VirtualAddress);
+    std::cout << "[kmap] ed rva 0x" << std::hex << ed.VirtualAddress << " off 0x" << edOff << std::dec << "\n";
+    f.seekg(edOff);
+    IMAGE_EXPORT_DIRECTORY exp; f.read((char*)&exp, sizeof(exp));
+    std::cout << "[kmap] ed rva 0x" << std::hex << ed.VirtualAddress
+              << " names " << std::dec << exp.NumberOfNames
+              << " funcs " << exp.NumberOfFunctions << "\n";
+    if (f.gcount() != sizeof(exp)) return;
+    std::vector<unsigned long> namesRva(exp.NumberOfNames);
+    f.seekg(RvaToOff(secs, exp.AddressOfNames));
+    f.read((char*)namesRva.data(), exp.NumberOfNames * 4);
+    std::vector<unsigned short> ordinals(exp.NumberOfNames);
+    f.seekg(RvaToOff(secs, exp.AddressOfNameOrdinals));
+    f.read((char*)ordinals.data(), exp.NumberOfNames * 2);
+    std::vector<unsigned long> funcsRva(exp.NumberOfFunctions);
+    f.seekg(RvaToOff(secs, exp.AddressOfFunctions));
+    f.read((char*)funcsRva.data(), exp.NumberOfFunctions * 4);
+    for (unsigned long i = 0; i < exp.NumberOfNames; i++) {
+        f.seekg(RvaToOff(secs, namesRva[i]));
+        char nm[256] = {0}; f.read(nm, 255);
+        if (ordinals[i] >= exp.NumberOfFunctions) continue;
+        g_ntExports[nm] = funcsRva[ordinals[i]];   // func RVA
+    }
+}
+
 static void ParseNtExports() {
-    HMODULE h = LoadLibraryExA("ntoskrnl.exe", NULL,
-        LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-    if (!h) return;
-    PIMAGE_DOS_HEADER dos = (PIMAGE_DOS_HEADER)h;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) { FreeLibrary(h); return; }
-    PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)((PUCHAR)h + dos->e_lfanew);
-    PIMAGE_EXPORT_DIRECTORY exp = (PIMAGE_EXPORT_DIRECTORY)
-        ((PUCHAR)h + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
-    PDWORD names = (PDWORD)((PUCHAR)h + exp->AddressOfNames);
-    PWORD ord = (PWORD)((PUCHAR)h + exp->AddressOfNameOrdinals);
-    PDWORD funcs = (PDWORD)((PUCHAR)h + exp->AddressOfFunctions);
-    for (DWORD i = 0; i < exp->NumberOfNames; i++) {
-        PCSTR nm = (PCSTR)((PUCHAR)h + names[i]);
-        g_ntExports[nm] = funcs[ord[i]];   // func RVA
+    ParseNtExportsFile("C:\\Windows\\System32\\ntoskrnl.exe");
+    if (g_ntExports.empty()) {
+        HMODULE h = LoadLibraryExA("ntoskrnl.exe", NULL,
+            LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+        if (h) {
+            PIMAGE_DOS_HEADER dos = (PIMAGE_DOS_HEADER)h;
+            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+                PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)((PUCHAR)h + dos->e_lfanew);
+                PIMAGE_EXPORT_DIRECTORY exp = (PIMAGE_EXPORT_DIRECTORY)
+                    ((PUCHAR)h + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+                PDWORD names = (PDWORD)((PUCHAR)h + exp->AddressOfNames);
+                PWORD ord = (PWORD)((PUCHAR)h + exp->AddressOfNameOrdinals);
+                PDWORD funcs = (PDWORD)((PUCHAR)h + exp->AddressOfFunctions);
+                for (DWORD i = 0; i < exp->NumberOfNames; i++)
+                    g_ntExports[(PCSTR)((PUCHAR)h + names[i])] = funcs[ord[i]];
+            }
+            FreeLibrary(h);
+        }
     }
     std::cout << "[kmap] mapped exports " << g_ntExports.size() << "\n";
-    FreeLibrary(h);
 }
 
 static void* ResolveKernel(const char* composed, void*) {
@@ -128,12 +188,12 @@ static void* ResolveKernel(const char* composed, void*) {
 static bool LoadHelperService(const std::wstring& sysPath) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE);
     if (!scm) return false;
-    SC_HANDLE svc = CreateServiceW(scm, L"VantaHelper", L"VANTA helper",
+    SC_HANDLE svc = CreateServiceW(scm, L"VantaHelper2", L"VANTA helper",
         SERVICE_ALL_ACCESS, SERVICE_KERNEL_DRIVER, SERVICE_DEMAND_START,
         SERVICE_ERROR_NORMAL, sysPath.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
     if (!svc) {
         if (GetLastError() == ERROR_SERVICE_EXISTS)
-            svc = OpenServiceW(scm, L"VantaHelper", SERVICE_START | SERVICE_QUERY_STATUS);
+            svc = OpenServiceW(scm, L"VantaHelper2", SERVICE_START | SERVICE_QUERY_STATUS);
         if (!svc) { CloseServiceHandle(scm); return false; }
     }
     BOOL started = StartServiceW(svc, 0, nullptr);
@@ -153,7 +213,7 @@ int main(int argc, char** argv) {
     std::wstring exeDir = exePath;
     auto slash = exeDir.find_last_of(L"\\");
     if (slash != std::wstring::npos) exeDir = exeDir.substr(0, slash);
-    std::wstring sys = exeDir + L"\\vanta_helper.sys";
+    std::wstring sys = exeDir + L"\\vanta_helper2.sys";
     std::string drvPath(exeDir.begin(), exeDir.end());
     drvPath += "\\vanta.sys";
     if (argc > 1) {
@@ -173,7 +233,7 @@ int main(int argc, char** argv) {
               << " exports " << std::dec << g_ntExports.size() << "\n";
 
     LoadHelperService(sys); // best-effort; helper may already be running
-    g_dev = CreateFileW(L"\\\\.\\VantaHelper", GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    g_dev = CreateFileW(L"\\\\.\\VantaHelper2", GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (g_dev == INVALID_HANDLE_VALUE) {
         std::cerr << "[kmap] helper device fail (load helper first: run VantaHelperTest.exe as admin)\n";
         return 1;
@@ -182,10 +242,11 @@ int main(int argc, char** argv) {
 
     // Reliable runtime base from kernel walk.
     unsigned long long hb = 0; DWORD r = 0;
-    if (DeviceIoControl(g_dev, IOCTL_VANTA_HELPER_BASE, nullptr, 0, &hb, sizeof(hb), &r, nullptr) && hb) {
+    BOOL basOk = DeviceIoControl(g_dev, IOCTL_VANTA_HELPER_BASE, nullptr, 0, &hb, sizeof(hb), &r, nullptr);
+    std::cout << "[kmap] helper base raw ok=" << basOk << " val=0x" << std::hex << hb << std::dec << "\n";
+    if (basOk && hb) {
         g_ntBase = hb;
         ParseNtExports();
-        std::cout << "[kmap] helper base 0x" << std::hex << g_ntBase << std::dec << "\n";
     }
 
     FindNtBase();
