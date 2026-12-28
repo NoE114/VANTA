@@ -94,57 +94,25 @@ static void FindNtBase() {
     }
 }
 
-// Convert an RVA to an on-disk file offset via the section table.
-static DWORD RvaToOff(const IMAGE_NT_HEADERS64& nt, DWORD rva) {
-    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION((IMAGE_NT_HEADERS*)&nt);
-    for (int i = 0; i < nt.FileHeader.NumberOfSections; i++) {
-        DWORD span = max(s[i].SizeOfRawData, s[i].Misc.VirtualSize);
-        if (rva >= s[i].VirtualAddress && rva < s[i].VirtualAddress + span)
-            return rva - s[i].VirtualAddress + s[i].PointerToRawData;
-    }
-    return rva;
-}
-
-// ---- on-disk ntoskrnl export parse ----
+// ---- ntoskrnl export parse via mapped datafile (name -> func RVA) ----
 static void ParseNtExports() {
-    std::ifstream f("C:\\Windows\\System32\\ntoskrnl.exe", std::ios::binary);
-    if (!f) return;
-    IMAGE_DOS_HEADER dos; f.read((char*)&dos, sizeof(dos));
-    if (f.gcount() != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) return;
-    f.seekg(dos.e_lfanew);
-    IMAGE_NT_HEADERS64 nt; f.read((char*)&nt, sizeof(nt));
-    if (f.gcount() != sizeof(nt) || nt.Signature != IMAGE_NT_SIGNATURE) return;
-    const IMAGE_DATA_DIRECTORY& ed = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-    if (ed.VirtualAddress == 0) return;
-    f.seekg(RvaToOff(nt, ed.VirtualAddress));
-    IMAGE_EXPORT_DIRECTORY exp; f.read((char*)&exp, sizeof(exp));
-    if (f.gcount() != sizeof(exp)) return;
-    if (g_ntBase == 0) {
-        g_ntBase = nt.OptionalHeader.ImageBase;
-        std::cout << "[kmap] using preferred ImageBase 0x" << std::hex << g_ntBase << std::dec << "\n";
+    HMODULE h = LoadLibraryExA("ntoskrnl.exe", NULL,
+        LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!h) return;
+    PIMAGE_DOS_HEADER dos = (PIMAGE_DOS_HEADER)h;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) { FreeLibrary(h); return; }
+    PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)((PUCHAR)h + dos->e_lfanew);
+    PIMAGE_EXPORT_DIRECTORY exp = (PIMAGE_EXPORT_DIRECTORY)
+        ((PUCHAR)h + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+    PDWORD names = (PDWORD)((PUCHAR)h + exp->AddressOfNames);
+    PWORD ord = (PWORD)((PUCHAR)h + exp->AddressOfNameOrdinals);
+    PDWORD funcs = (PDWORD)((PUCHAR)h + exp->AddressOfFunctions);
+    for (DWORD i = 0; i < exp->NumberOfNames; i++) {
+        PCSTR nm = (PCSTR)((PUCHAR)h + names[i]);
+        g_ntExports[nm] = funcs[ord[i]];   // func RVA
     }
-    std::vector<unsigned long> namesRva(exp.NumberOfNames);
-    f.seekg(RvaToOff(nt, exp.AddressOfNames));
-    f.read((char*)namesRva.data(), exp.NumberOfNames * 4);
-    std::vector<unsigned short> ordinals(exp.NumberOfNames);
-    f.seekg(RvaToOff(nt, exp.AddressOfNameOrdinals));
-    f.read((char*)ordinals.data(), exp.NumberOfNames * 2);
-    std::vector<unsigned long> funcsRva(exp.NumberOfFunctions);
-    f.seekg(RvaToOff(nt, exp.AddressOfFunctions));
-    f.read((char*)funcsRva.data(), exp.NumberOfFunctions * 4);
-    for (unsigned long i = 0; i < exp.NumberOfNames; i++) {
-        DWORD off = RvaToOff(nt, namesRva[i]);
-        if (i < 3) std::cout << "[kmap] name[" << i << "] rva=0x" << std::hex << namesRva[i]
-                             << " off=0x" << off << std::dec << "\n";
-        f.seekg(RvaToOff(nt, namesRva[i]));
-        char nm[256] = {0}; f.read(nm, 255);
-        if (ordinals[i] >= exp.NumberOfFunctions) continue;
-        g_ntExports[nm] = g_ntBase + funcsRva[ordinals[i]];
-        if (g_ntExports.size() <= 20)
-            std::cout << "[kmap] exp " << nm << " -> 0x" << std::hex << g_ntExports[nm] << std::dec << "\n";
-    }
-    std::cout << "[kmap] exp total " << g_ntExports.size()
-              << " names=" << exp.NumberOfNames << " funcs=" << exp.NumberOfFunctions << "\n";
+    std::cout << "[kmap] mapped exports " << g_ntExports.size() << "\n";
+    FreeLibrary(h);
 }
 
 static void* ResolveKernel(const char* composed, void*) {
@@ -152,7 +120,7 @@ static void* ResolveKernel(const char* composed, void*) {
     auto pos = s.find('!');
     std::string fn = (pos == std::string::npos) ? s : s.substr(pos + 1);
     auto it = g_ntExports.find(fn);
-    if (it != g_ntExports.end()) return reinterpret_cast<void*>(it->second);
+    if (it != g_ntExports.end()) return reinterpret_cast<void*>(g_ntBase + it->second);
     void* p = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA(nullptr), fn.c_str()));
     return p ? p : reinterpret_cast<void*>(0x1);
 }
