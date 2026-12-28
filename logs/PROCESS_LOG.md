@@ -131,3 +131,9 @@ Append-only. Dated entries. Never rewrite history, only append.
 
 - Vulnerable-driver scout: no known-vulnerable .sys among common set (AsrDrv103/104, capcom, gigapy, rtvoice, ene, txci); 433 .sys present. → primitive = syscall-stub (deterministic, machine-state-independent).
 - Operator guidance: anchor scan works from main menu (name table populated at engine init); live match/range only needed later for actor reads (ESP/aimbot). Game left on menu today.
+
+## 2026-12-28 — Increment 2: enum OK, kernel-read issue
+
+- NtQuerySystemInformation(11) fixed (first call always returns 0xC0000004 length-mismatch; ignore rc, use retLen). Enumerated 217 kernel modules. VERIFIED.
+- ISSUE: kernel-read primitive via ReadProcessMemory-on-self at kernel VA FAILS (system VA not readable through user-mode self handle). Resolver falls back to demo (user-mode GetProcAddress); map still completes.
+- Next (increment 3): kernel-VA allocation + entry invocation; re-resolve kernel imports once driver executes in kernel context.

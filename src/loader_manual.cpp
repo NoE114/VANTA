@@ -57,10 +57,17 @@ static bool KernelRead(unsigned long long addr, void* buf, unsigned long size) {
 
 static void PopulateKernelModules() {
     long retLen = 0;
-    if (NtQuerySystemInformation(11, nullptr, 0, &retLen) != 0 || retLen <= 0) return;
+    long r1 = NtQuerySystemInformation(11, nullptr, 0, &retLen);
+    std::cout << "[map] qsi1 rc=0x" << std::hex << r1 << std::dec
+              << " retLen=" << retLen << "\n";
+    if (retLen <= 0) return;
     std::vector<unsigned char> buf(retLen);
-    if (NtQuerySystemInformation(11, buf.data(), retLen, &retLen) != 0) return;
+    long r2 = NtQuerySystemInformation(11, buf.data(), retLen, &retLen);
+    std::cout << "[map] qsi2 rc=0x" << std::hex << r2 << std::dec
+              << " retLen=" << retLen << "\n";
+    if (r2 != 0) return;
     unsigned long count = *reinterpret_cast<unsigned long*>(buf.data());
+    std::cout << "[map] qsi count=" << count << "\n";
     unsigned char* p = buf.data() + 4;
     for (unsigned long i = 0; i < count; i++) {
         KModule m;
