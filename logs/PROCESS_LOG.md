@@ -156,3 +156,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Diagnosed: PE signature verifies (/pa pass, FE17 VANTA Kernel Test, has Code-Signing + Kernel EKUs, imported to LocalMachine\Root). Missing piece for kernel load = catalog; inf2cat absent from this SDK bin, makecat CDF keeps failing (0x57). Catalog route parked.
 - Decision: validate driver logic via manual-map harness (increment 3, green); get driver into kernel via route C manual-map (signature-free) rather than service load.
 - No reboot needed now. Increment 5 (kernel-VA alloc + kernel entry) next; once manual-mapped driver runs in kernel, operator turns SB on + launches game for live scan.
+
+## 2026-12-28 — Increment 5: ring-3 kernel calls fault (free exec dead)
+
+- ExAllocatePoolWithTag -> 0x0; PsCreateSystemThread -> 0xC0000005 (both SEH-caught). Calling kernel exports from ring 3 faults. Free ring-3 kernel-exec primitive dead.
+- Free true-kernel-exec on this box needs a vulnerable driver (none present) or a cert. Route C manual-map still valid for mapping, but kernel-mode ENTRY invocation lacks a free primitive here.
+- Consequence: fork (b) validates driver logic on dummy processes (harness green); the LIVE Valorant read needs a kernel-resident driver under SB-on -> requires cert (a) or a vulnerable driver. B alone = dev-only.
+- Trigger to turn SB on + launch game = when a kernel-resident driver loads under SB-on (cert or vuln driver). Until then B = dev-only.

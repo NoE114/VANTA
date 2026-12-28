@@ -257,6 +257,17 @@ static void* KAllocTry(unsigned long type, unsigned long long size,
     }
 }
 
+// C-only helper: PsCreateSystemThread(handle, access, objAttr, process, clientId, start).
+static long KThreadTry(void* fn, void* start, void** handle) {
+    typedef long (*Fn)(void**, unsigned long, void*, void*, void*, void*);
+    __try {
+        return reinterpret_cast<Fn>(fn)(handle, 0x001F0FFF, nullptr, nullptr,
+                                        nullptr, start);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return static_cast<long>(GetExceptionCode());
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::unitbuf;
     std::string path = "build\\vanta.sys";
@@ -326,6 +337,18 @@ int main(int argc, char** argv) {
         std::cout << "[map] ExAllocatePoolWithTag -> 0x" << std::hex << kp << std::dec << "\n";
     } else {
         std::cout << "[map] ExAllocatePoolWithTag unresolved\n";
+    }
+
+    // Increment-5 experiment: free kernel-mode entry via PsCreateSystemThread.
+    void* (*kRes)(const char*, void*) = KernelResolve;
+    void* psth = kRes("ntoskrnl!PsCreateSystemThread", nullptr);
+    if (psth) {
+        void* h = nullptr;
+        long st = KThreadTry(psth, md.entry, &h);
+        std::cout << "[map] PsCreateSystemThread -> status 0x" << std::hex << st
+                  << " handle 0x" << h << std::dec << "\n";
+    } else {
+        std::cout << "[map] PsCreateSystemThread unresolved\n";
     }
 
     if (harness) {
