@@ -95,3 +95,9 @@ Append-only. Dated entries. Never rewrite history, only append.
 - `link /DRIVER /SUBSYSTEM:NATIVE /ENTRY:DriverEntry` + ntoskrnl/wdm/BufferOverflowK libs, default libs on → `build\vanta.sys`, exit 0.
 - Added `driver\build_driver.bat` (compile + link one-shot, vswhere-detected toolchain).
 - Next: loader (service-load path for test signing now, manual map later) + signing decision (test signing vs EV cert).
+
+## 2026-12-28 — Driver test-signed
+
+- Self-signed test cert `CN=VANTA Test Signing` created (CurrentUser\My), `vanta.sys` signed with SDK signtool (SHA256). Verify chain warning expected for self-signed test cert.
+- Operator physical steps queued: enable test signing (`bcdedit /set testsigning on`, admin) + reboot. Secure Boot stays ON. Game/IDA not needed for this step.
+- Next after reboot: service-load vanta.sys + live memory string scanner (IOCTL_VANTA_READ) for PlayerController-class anchors.

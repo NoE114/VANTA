@@ -60,6 +60,7 @@
 ### Driver link (2026-12-28)
 - `build\vanta.sys` linked, exit 0. Link facts: `/DRIVER /SUBSYSTEM:NATIVE /ENTRY:DriverEntry`, default libs ON (memcpy / __security_cookie / __GSHandlerCheck_SEH), plus `ntoskrnl.lib wdm.lib BufferOverflowK.lib` from km x64 lib dir. VERIFIED.
 - Reproducible script: `driver\build_driver.bat` (compile + link one-shot).
+- Signed 2026-12-28 with self-signed test cert `CN=VANTA Test Signing` (thumbprint FB025E72440809EDC48A415AF44CC91EF0222FF1) via SDK signtool; `signtool verify` chain warning "root not trusted" is expected for self-signed test certs and does not block test-signing-mode loads. VERIFIED.
 
 ### Driver skeleton (2026-12-27)
 - `driver/vanta_driver.c` + `driver/vanta_ioctl.h` compile exit 0 with `cl /kernel /std:c17` + km/shared includes. VERIFIED.
