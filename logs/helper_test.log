@@ -1,5 +1,0 @@
-[helper] isAdmin=1
-[helper] service started
-[helper] device open
-[helper] ALLOC va 0xffffd08a841f0000
-[helper] CALL status 0xc000000d

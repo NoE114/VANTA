@@ -177,3 +177,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Hardened helper: whole-dispatch __try/__except + null-fn guard (STATUS_INVALID_PARAMETER). Re-run (elevated, testsigning on, SB off): service started, device open, ALLOC va 0xffffd08a841f0000 (kernel-range), CALL status 0xc000000d (null guard). NO reboot. VERIFIED.
 - Free kernel-exec primitive (alloc + kernel call) confirmed via helper under test-signing.
 - Next: manual-map main driver (vanta.sys) via helper ALLOC + helper CALL(DriverEntry) to get driver resident in kernel (boot1). Live Valorant scan still constrained by SB-on requirement (cert or manual-map under SB-on).
+
+## 2026-12-28 — Manual-map kernel path: mapping proven, kernel call guarded
+
+- VantaKernelMap.exe: manual-maps vanta.sys into user VA (UserAlloc PAGE_EXECUTE_READWRITE), resolves imports from on-disk ntoskrnl exports + base, invokes DriverEntry in kernel via helper CALL under SEH.
+- Guard added: sample import (IoCreateDevice) checked kernel-range; if not, skip kernel call (avoids 0xFC reboot). Run showed mapped base + entry OK, sample import 0x1 (placeholder) => kernel call skipped, no reboot. VERIFIED (no crash).
+- Bugs found+fixed: exe-dir paths (CWD-independent); export RVA->file-offset via section table (RvaToOff); export parse now 3360 names/3397 funcs.
+- Outstanding: helper base IOCTL not overriding preferred base in guarded run; export names empty pre-RvaToOff fix. Re-run pending.

@@ -1,6 +1,10 @@
 # secrets
 .env
 
+# runtime logs (not source)
+logs/*.log
+logs/*.txt
+
 # build artifacts
 build/
 bin/

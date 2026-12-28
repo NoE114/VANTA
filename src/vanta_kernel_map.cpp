@@ -94,6 +94,17 @@ static void FindNtBase() {
     }
 }
 
+// Convert an RVA to an on-disk file offset via the section table.
+static DWORD RvaToOff(const IMAGE_NT_HEADERS64& nt, DWORD rva) {
+    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION((IMAGE_NT_HEADERS*)&nt);
+    for (int i = 0; i < nt.FileHeader.NumberOfSections; i++) {
+        DWORD span = max(s[i].SizeOfRawData, s[i].Misc.VirtualSize);
+        if (rva >= s[i].VirtualAddress && rva < s[i].VirtualAddress + span)
+            return rva - s[i].VirtualAddress + s[i].PointerToRawData;
+    }
+    return rva;
+}
+
 // ---- on-disk ntoskrnl export parse ----
 static void ParseNtExports() {
     std::ifstream f("C:\\Windows\\System32\\ntoskrnl.exe", std::ios::binary);
@@ -105,7 +116,7 @@ static void ParseNtExports() {
     if (f.gcount() != sizeof(nt) || nt.Signature != IMAGE_NT_SIGNATURE) return;
     const IMAGE_DATA_DIRECTORY& ed = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
     if (ed.VirtualAddress == 0) return;
-    f.seekg(ed.VirtualAddress);
+    f.seekg(RvaToOff(nt, ed.VirtualAddress));
     IMAGE_EXPORT_DIRECTORY exp; f.read((char*)&exp, sizeof(exp));
     if (f.gcount() != sizeof(exp)) return;
     if (g_ntBase == 0) {
@@ -113,20 +124,24 @@ static void ParseNtExports() {
         std::cout << "[kmap] using preferred ImageBase 0x" << std::hex << g_ntBase << std::dec << "\n";
     }
     std::vector<unsigned long> namesRva(exp.NumberOfNames);
-    f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfNames));
+    f.seekg(RvaToOff(nt, exp.AddressOfNames));
     f.read((char*)namesRva.data(), exp.NumberOfNames * 4);
     std::vector<unsigned short> ordinals(exp.NumberOfNames);
-    f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfNameOrdinals));
+    f.seekg(RvaToOff(nt, exp.AddressOfNameOrdinals));
     f.read((char*)ordinals.data(), exp.NumberOfNames * 2);
     std::vector<unsigned long> funcsRva(exp.NumberOfFunctions);
-    f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfFunctions));
+    f.seekg(RvaToOff(nt, exp.AddressOfFunctions));
     f.read((char*)funcsRva.data(), exp.NumberOfFunctions * 4);
     for (unsigned long i = 0; i < exp.NumberOfNames; i++) {
-        f.seekg(ed.VirtualAddress + namesRva[i]);
+        f.seekg(RvaToOff(nt, namesRva[i]));
         char nm[256] = {0}; f.read(nm, 255);
         if (ordinals[i] >= exp.NumberOfFunctions) continue;
         g_ntExports[nm] = g_ntBase + funcsRva[ordinals[i]];
+        if (g_ntExports.size() <= 20)
+            std::cout << "[kmap] exp " << nm << " -> 0x" << std::hex << g_ntExports[nm] << std::dec << "\n";
     }
+    std::cout << "[kmap] exp total " << g_ntExports.size()
+              << " names=" << exp.NumberOfNames << " funcs=" << exp.NumberOfFunctions << "\n";
 }
 
 static void* ResolveKernel(const char* composed, void*) {
