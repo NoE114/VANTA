@@ -149,8 +149,57 @@ static void* DemoResolve(const char* name, void*) {
     return p ? p : reinterpret_cast<void*>(0x1);
 }
 
+// ---- user-mode kernel API stubs (harness mode) ----
+static void* StubIoCreateDevice(void* drv, void* ext, void* name,
+        unsigned long type, unsigned long devChar, unsigned long excl, void** devObj) {
+    (void)drv; (void)ext; (void)name; (void)type; (void)devChar; (void)excl;
+    *devObj = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    std::memset(*devObj, 0, 4096);
+    std::cout << "[stub] IoCreateDevice\n";
+    return 0;
+}
+static long StubIoCreateSymbolicLink(void* a, void* b) {
+    (void)a; (void)b;
+    std::cout << "[stub] IoCreateSymbolicLink\n";
+    return 0;
+}
+static void StubIoDeleteDevice(void* d) { (void)d; std::cout << "[stub] IoDeleteDevice\n"; }
+static long StubIoDeleteSymbolicLink(void* a) { (void)a; std::cout << "[stub] IoDeleteSymbolicLink\n"; return 0; }
+static void StubIoCompleteRequest(void* irp, char inc) { (void)irp; (void)inc; std::cout << "[stub] IoCompleteRequest\n"; }
+static long StubPsLookupProcessByProcessId(unsigned long pid, void** proc) {
+    (void)pid;
+    *proc = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    std::memset(*proc, 0, 4096);
+    std::cout << "[stub] PsLookupProcessByProcessId\n";
+    return 0;
+}
+static void StubKeStackAttachProcess(void* p, void* apc) { (void)p; (void)apc; std::cout << "[stub] KeStackAttachProcess\n"; }
+static void StubKeUnstackDetachProcess(void* apc) { (void)apc; std::cout << "[stub] KeUnstackDetachProcess\n"; }
+static void StubObDereferenceObject(void* o) { (void)o; std::cout << "[stub] ObDereferenceObject\n"; }
+
+// Harness resolver: kernel API names -> user-mode stubs; anything else -> demo.
+static void* HarnessResolve(const char* composed, void*) {
+    std::string s(composed);
+    auto pos = s.find('!');
+    std::string fn = (pos == std::string::npos) ? s : s.substr(pos + 1);
+    if (fn == "IoCreateDevice") return reinterpret_cast<void*>(StubIoCreateDevice);
+    if (fn == "IoCreateSymbolicLink") return reinterpret_cast<void*>(StubIoCreateSymbolicLink);
+    if (fn == "IoDeleteDevice") return reinterpret_cast<void*>(StubIoDeleteDevice);
+    if (fn == "IoDeleteSymbolicLink") return reinterpret_cast<void*>(StubIoDeleteSymbolicLink);
+    if (fn == "IoCompleteRequest") return reinterpret_cast<void*>(StubIoCompleteRequest);
+    if (fn == "PsLookupProcessByProcessId") return reinterpret_cast<void*>(StubPsLookupProcessByProcessId);
+    if (fn == "KeStackAttachProcess") return reinterpret_cast<void*>(StubKeStackAttachProcess);
+    if (fn == "KeUnstackDetachProcess") return reinterpret_cast<void*>(StubKeUnstackDetachProcess);
+    if (fn == "ObDereferenceObject") return reinterpret_cast<void*>(StubObDereferenceObject);
+    return DemoResolve(composed, nullptr);
+}
+
 int main(int argc, char** argv) {
-    std::string path = (argc > 1) ? argv[1] : "build\\vanta.sys";
+    std::string path = "build\\vanta.sys";
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        if (a.rfind("--", 0) != 0) { path = a; break; }
+    }
 
     g_self = GetCurrentProcess();
     PopulateKernelModules();
@@ -166,8 +215,14 @@ int main(int argc, char** argv) {
     std::cout << "[map] kernel-read primitive: "
               << (g_kernelReadOk ? "OK (MZ)" : "FAILED") << "\n";
 
-    VANTA_ResolveFn resolve = g_kernelReadOk ? KernelResolve : DemoResolve;
-    std::cout << "[map] resolver: " << (g_kernelReadOk ? "kernel" : "demo") << "\n";
+    bool harness = false;
+    for (int i = 1; i < argc; i++)
+        if (std::string(argv[i]) == "--harness") harness = true;
+
+    VANTA_ResolveFn resolve = harness ? HarnessResolve
+                                      : (g_kernelReadOk ? KernelResolve : DemoResolve);
+    std::cout << "[map] resolver: "
+              << (harness ? "harness" : (g_kernelReadOk ? "kernel" : "demo")) << "\n";
 
     std::ifstream f(path, std::ios::binary);
     if (!f) { std::cerr << "[map] open fail: " << path << "\n"; return 1; }
@@ -186,6 +241,16 @@ int main(int argc, char** argv) {
     std::cout << "[map] base   " << md.base << "\n";
     std::cout << "[map] size   " << md.size << "\n";
     std::cout << "[map] entry  " << md.entry << "\n";
-    std::cout << "[map] increment-2 map OK (entry not called yet)\n";
+
+    if (harness) {
+        typedef long (*EntryFn)(void*, void*);
+        unsigned char drvObj[512] = {0};
+        unsigned char regPath[128] = {0};
+        long st = reinterpret_cast<EntryFn>(md.entry)(drvObj, regPath);
+        std::cout << "[map] DriverEntry returned 0x" << std::hex << st << std::dec << "\n";
+        if (st != 0) { std::cerr << "[map] DriverEntry failed\n"; return 1; }
+    }
+
+    std::cout << "[map] increment-3 map OK" << (harness ? " (DriverEntry invoked)" : " (entry not called yet)") << "\n";
     return 0;
 }
