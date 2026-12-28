@@ -26,6 +26,8 @@
 #define VANTA_DEVICE_PATH  L"\\\\.\\VantaMem"
 
 static HANDLE g_hDevice = INVALID_HANDLE_VALUE;
+static bool g_useRpm = false;
+static HANDLE g_hProc = INVALID_HANDLE_VALUE;
 static std::ofstream g_log("logs/scanner.log", std::ios::app);
 
 static void Emit(const std::string& s) {
@@ -86,6 +88,11 @@ static bool VantaOpenDevice() {
 
 static bool VantaReadMemory(unsigned long pid, unsigned long long addr,
                             unsigned char* out, unsigned long size) {
+    if (g_useRpm) {
+        SIZE_T done = 0;
+        return ReadProcessMemory(g_hProc, reinterpret_cast<LPCVOID>(addr), out, size, &done)
+            && done == size;
+    }
     std::vector<unsigned char> io(sizeof(VANTA_READ_IO) - sizeof(unsigned char) + size);
     VANTA_READ_IO* r = reinterpret_cast<VANTA_READ_IO*>(io.data());
     r->in.pid = pid;
@@ -118,12 +125,30 @@ static bool FindTarget(const std::string& nameSub, DWORD& pidOut) {
         if (QueryFullProcessImageNameA(h, 0, buf, &len)) {
             std::string n(buf);
             std::transform(n.begin(), n.end(), n.begin(), ::tolower);
-            if (n.find(lower) != std::string::npos) { pidOut = i; found = true; }
+            if (n.find(lower) != std::string::npos) {
+                pidOut = i;
+                g_hProc = h;   // keep handle for RPM fallback
+                return true;
+            }
         }
         CloseHandle(h);
-        if (found) return true;
     }
     return false;
+}
+
+static bool VantaDriverBase(DWORD pid, unsigned long long& baseOut, unsigned long& sizeOut) {
+    unsigned long p = pid;
+    std::vector<unsigned char> buf(sizeof(VANTA_BASE_OUT));
+    DWORD ret = 0;
+    if (!DeviceIoControl(g_hDevice, IOCTL_VANTA_BASE, &p, sizeof(p),
+            buf.data(), static_cast<DWORD>(buf.size()), &ret, nullptr)) {
+        return false;
+    }
+    if (ret < sizeof(VANTA_BASE_OUT)) return false;
+    VANTA_BASE_OUT* out = reinterpret_cast<VANTA_BASE_OUT*>(buf.data());
+    baseOut = out->base;
+    sizeOut = out->size;
+    return baseOut != 0;
 }
 
 static bool TryPsapiBase(DWORD pid, unsigned long long& baseOut, unsigned long& sizeOut) {
@@ -150,18 +175,21 @@ static void ScanChunk(const std::vector<std::string>& patterns,
     for (const std::string& pat : patterns) {
         std::string upper = pat;
         std::transform(upper.begin(), upper.end(), upper.begin(), ::toupper);
-        std::string upperBuf;
-        upperBuf.reserve(size * 2);
+
+        // ANSI match: step 1 byte
         for (unsigned long i = 0; i + pat.size() <= size; i++) {
-            // ANSI match
             bool m = true;
             for (size_t j = 0; j < pat.size(); j++)
                 if (toupper(buf[i + j]) != upper[j]) { m = false; break; }
             if (m) Emit("ANSI  '" + pat + "' at RVA " + Hex(addr - base + i));
-            // UTF-16LE match
+        }
+
+        // UTF-16LE match: step 2 bytes, two bytes per char
+        for (unsigned long i = 0; i + 2 * pat.size() <= size; i += 2) {
             bool u = true;
             for (size_t j = 0; j < pat.size(); j++) {
-                unsigned short c = buf[(i + j) * 2] | (buf[(i + j) * 2 + 1] << 8);
+                unsigned short c = (unsigned char)buf[i + j * 2]
+                                 | ((unsigned char)buf[i + j * 2 + 1] << 8);
                 if (toupper(c) != upper[j]) { u = false; break; }
             }
             if (u) Emit("WSTR  '" + pat + "' at RVA " + Hex(addr - base + i));
@@ -192,9 +220,13 @@ int main(int argc, char** argv) {
     wchar_t full[MAX_PATH];
     if (GetFullPathNameW(sysPath.c_str(), MAX_PATH, full, nullptr)) sysPath = full;
 
-    if (!VantaLoadDriver(sysPath)) return 1;
-    if (!VantaOpenDevice()) { Emit("open device failed"); return 1; }
-    Emit("device open");
+    if (!VantaLoadDriver(sysPath)) Emit("driver load failed; will try RPM fallback");
+    if (!VantaOpenDevice()) {
+        g_useRpm = true;
+        Emit("device open failed; RPM fallback (dummy-process demo mode)");
+    } else {
+        Emit("device open");
+    }
 
     DWORD pid = 0;
     if (!FindTarget(name, pid)) { Emit("target not found: " + name); return 1; }
@@ -202,11 +234,14 @@ int main(int argc, char** argv) {
 
     unsigned long imgSize = 0;
     if (base == 0) {
-        if (!TryPsapiBase(pid, base, imgSize)) {
-            Emit("psapi base failed; pass --base <hex> or wait for driver base IOCTL");
+        if (TryPsapiBase(pid, base, imgSize)) {
+            Emit("psapi base " + Hex(base) + " size " + Hex(imgSize));
+        } else if (VantaDriverBase(pid, base, imgSize)) {
+            Emit("driver base " + Hex(base) + " size " + Hex(imgSize));
+        } else {
+            Emit("no base source; pass --base <hex>");
             return 1;
         }
-        Emit("psapi base " + Hex(base) + " size " + Hex(imgSize));
     } else {
         Emit("using supplied base " + Hex(base));
     }

@@ -100,6 +100,43 @@ static NTSTATUS VantaDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp)
         outLen = sizeof(out);
         break;
     }
+    case IOCTL_VANTA_BASE: {
+        /* Main module base via PEB walk. Offsets: PEB.Ldr=0x18,
+         * Ldr.InMemoryOrderModuleList=0x18, entry.DllBase=0x30.
+         * VERIFY live against psapi on an unprotected process (notepad). */
+        if (loc->Parameters.DeviceIoControl.InputBufferLength < sizeof(ULONG))
+            break;
+        ULONG pid = *(PULONG)Irp->AssociatedIrp.SystemBuffer;
+        if (loc->Parameters.DeviceIoControl.OutputBufferLength < sizeof(VANTA_BASE_OUT))
+            break;
+        PEPROCESS proc = NULL;
+        st = PsLookupProcessByProcessId((HANDLE)(ULONG_PTR)pid, &proc);
+        if (!NT_SUCCESS(st)) break;
+        KAPC_STATE apc;
+        KeStackAttachProcess(proc, &apc);
+        __try {
+            PPEB peb = PsGetProcessPeb(proc);
+            if (!peb) {
+                st = STATUS_OBJECT_NAME_NOT_FOUND;
+            } else {
+                unsigned long long ldr = *(unsigned long long*)((unsigned char*)peb + 0x18);
+                unsigned long long flink = *(unsigned long long*)(ldr + 0x18);
+                unsigned long long dllBase = *(unsigned long long*)(flink + 0x30);
+                unsigned long sizeOfImage = *(unsigned long*)(flink + 0x40);
+                VANTA_BASE_OUT* out = (VANTA_BASE_OUT*)Irp->AssociatedIrp.SystemBuffer;
+                out->base = dllBase;
+                out->size = sizeOfImage;
+                out->reserved = 0;
+                st = STATUS_SUCCESS;
+                outLen = sizeof(VANTA_BASE_OUT);
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            st = GetExceptionCode();
+        }
+        KeUnstackDetachProcess(&apc);
+        ObDereferenceObject(proc);
+        break;
+    }
     default:
         break;
     }

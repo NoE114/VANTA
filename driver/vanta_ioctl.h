@@ -29,9 +29,16 @@ typedef struct _VANTA_INFO_OUT {
     unsigned char reserved;
 } VANTA_INFO_OUT, *PVANTA_INFO_OUT;
 
+typedef struct _VANTA_BASE_OUT {
+    unsigned long long base;  /* main module load address */
+    unsigned long size;       /* SizeOfImage */
+    unsigned long reserved;
+} VANTA_BASE_OUT, *PVANTA_BASE_OUT;
+
 #define VANTA_MAX_READ (1UL << 20)   /* 1 MiB per read */
 
 #define IOCTL_VANTA_READ  CTL_CODE(FILE_DEVICE_UNKNOWN, 0x900, METHOD_BUFFERED, FILE_ANY_ACCESS)
 #define IOCTL_VANTA_INFO  CTL_CODE(FILE_DEVICE_UNKNOWN, 0x901, METHOD_BUFFERED, FILE_ANY_ACCESS)
+#define IOCTL_VANTA_BASE  CTL_CODE(FILE_DEVICE_UNKNOWN, 0x902, METHOD_BUFFERED, FILE_ANY_ACCESS)
 
 #endif /* VANTA_IOCTL_H */
