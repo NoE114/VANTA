@@ -3,6 +3,8 @@
 // then invoke DriverEntry in kernel context via helper CALL.
 #include <windows.h>
 #include <winsvc.h>
+#include <psapi.h>
+#include <cwctype>
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -46,6 +48,7 @@ static long HelperCall(void* fn, unsigned long long a1, unsigned long long a2) {
 typedef long (*QSI)(long, void*, long, long*);
 static void FindNtBase() {
     long retLen = 0;
+    typedef long (*QSI)(long, void*, long, long*);
     QSI fn = reinterpret_cast<QSI>(GetProcAddress(GetModuleHandleA("ntdll"), "NtQuerySystemInformation"));
     if (!fn) return;
     fn(11, nullptr, 0, &retLen);
@@ -53,18 +56,40 @@ static void FindNtBase() {
     std::vector<unsigned char> buf(retLen);
     if (fn(11, buf.data(), retLen, &retLen) != 0) return;
     unsigned long count = *reinterpret_cast<unsigned long*>(buf.data());
+    std::cout << "[kmap] qsi count=" << count << "\n";
+    if (count > 0) {
+        unsigned char* e0 = buf.data() + 4;
+        std::cout << "[kmap] entry0 hex: ";
+        for (unsigned long o = 0; o < 0x40; o++)
+            std::cout << std::hex << (int)e0[o] << " ";
+        std::cout << std::dec << "\n";
+    }
     unsigned char* p0 = buf.data() + 4;
-    const unsigned long long BASE_OFF = 0x10, NAME_OFF = 0x28;
-    const unsigned long long STRIDES[] = { 0x128, 0x130, 0x120, 0x118 };
-    for (unsigned long long STRIDE : STRIDES) {
-        unsigned char* p = p0;
-        for (unsigned long i = 0; i < count; i++) {
-            std::string name(reinterpret_cast<char*>(p + NAME_OFF));
-            if (name.find("ntoskrnl") != std::string::npos) {
-                g_ntBase = *reinterpret_cast<unsigned long long*>(p + BASE_OFF);
-                if (g_ntBase) return;
+    const unsigned long long STRIDE = 0x128;
+    for (unsigned long i = 0; i < count; i++) {
+        unsigned char* e = p0 + i * STRIDE;
+        // name: first printable run >= 6 chars
+        std::string name;
+        for (unsigned long o = 0; o + 6 < STRIDE; o++) {
+            int printable = 0;
+            for (unsigned long k = 0; k < 32 && o + k < STRIDE; k++) {
+                unsigned char c = e[o + k];
+                if (c >= 0x20 && c < 0x7F) printable++; else break;
             }
-            p += STRIDE;
+            if (printable >= 6) { name.assign((char*)(e + o)); break; }
+        }
+        // base: first QWORD in kernel range
+        unsigned long long base = 0;
+        for (unsigned long o = 0; o + 8 <= STRIDE; o += 8) {
+            unsigned long long v = *reinterpret_cast<unsigned long long*>(e + o);
+            if (v >= 0xFFFF000000000000ULL && v <= 0xFFFFFFFFFFFFFFFFULL) { base = v; break; }
+        }
+        for (auto& c : name) c = (char)tolower((unsigned char)c);
+        if (name.find("ntoskrnl") != std::string::npos && base) {
+            g_ntBase = base;
+            std::cout << "[kmap] ntoskrnl base 0x" << std::hex << g_ntBase << std::dec
+                      << " name=" << name << "\n";
+            return;
         }
     }
 }
@@ -83,6 +108,10 @@ static void ParseNtExports() {
     f.seekg(ed.VirtualAddress);
     IMAGE_EXPORT_DIRECTORY exp; f.read((char*)&exp, sizeof(exp));
     if (f.gcount() != sizeof(exp)) return;
+    if (g_ntBase == 0) {
+        g_ntBase = nt.OptionalHeader.ImageBase;
+        std::cout << "[kmap] using preferred ImageBase 0x" << std::hex << g_ntBase << std::dec << "\n";
+    }
     std::vector<unsigned long> namesRva(exp.NumberOfNames);
     f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfNames));
     f.read((char*)namesRva.data(), exp.NumberOfNames * 4);
@@ -152,6 +181,11 @@ int main(int argc, char** argv) {
     if (!GetFullPathNameW(sys.c_str(), MAX_PATH, fullW, nullptr)) return 1;
     sys = fullW;
 
+    FindNtBase();
+    ParseNtExports();
+    std::cout << "[kmap] ntoskrnl base 0x" << std::hex << g_ntBase
+              << " exports " << std::dec << g_ntExports.size() << "\n";
+
     LoadHelperService(sys); // best-effort; helper may already be running
     g_dev = CreateFileW(L"\\\\.\\VantaHelper", GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (g_dev == INVALID_HANDLE_VALUE) {
@@ -159,6 +193,14 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::cout << "[kmap] helper ready\n";
+
+    // Reliable runtime base from kernel walk.
+    unsigned long long hb = 0; DWORD r = 0;
+    if (DeviceIoControl(g_dev, IOCTL_VANTA_HELPER_BASE, nullptr, 0, &hb, sizeof(hb), &r, nullptr) && hb) {
+        g_ntBase = hb;
+        ParseNtExports();
+        std::cout << "[kmap] helper base 0x" << std::hex << g_ntBase << std::dec << "\n";
+    }
 
     FindNtBase();
     ParseNtExports();

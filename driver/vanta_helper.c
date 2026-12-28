@@ -59,6 +59,54 @@ static NTSTATUS HelperDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         outLen = sizeof(VANTA_HELPER_CALL_OUT);
         break;
     }
+    case IOCTL_VANTA_HELPER_BASE: {
+        if (loc->Parameters.DeviceIoControl.OutputBufferLength < sizeof(unsigned long long)) break;
+        unsigned long long* out = (unsigned long long*)Irp->AssociatedIrp.SystemBuffer;
+        *out = 0;
+        __try {
+            ULONG retLen = 0;
+            NTSTATUS s = ZwQuerySystemInformation(11, NULL, 0, &retLen);
+            if (s == STATUS_INFO_LENGTH_MISMATCH && retLen > 0) {
+                PUCHAR buf = (PUCHAR)ExAllocatePoolWithTag(NonPagedPool, retLen, 'VANT');
+                if (buf) {
+                    if (ZwQuerySystemInformation(11, buf, retLen, &retLen) == STATUS_SUCCESS) {
+                        ULONG count = *(PULONG)buf;
+                        PUCHAR p0 = buf + 4;
+                        const ULONG STRIDE = 0x128;
+                        for (ULONG i = 0; i < count; i++) {
+                            PUCHAR e = p0 + i * STRIDE;
+                            // name: first printable run >= 6
+                            CHAR name[64]; ULONG nl = 0;
+                            for (ULONG o = 0; o + 6 < STRIDE && nl < 63; o++) {
+                                UCHAR c = e[o];
+                                if (c >= 0x20 && c < 0x7F) name[nl++] = (CHAR)c;
+                                else break;
+                            }
+                            name[nl] = 0;
+                            // base: kernel-range QWORD
+                            unsigned long long base = 0;
+                            for (ULONG o = 0; o + 8 <= STRIDE; o += 8) {
+                                unsigned long long v = *(unsigned long long*)(e + o);
+                                if (v >= 0xFFFF000000000000ULL) { base = v; break; }
+                            }
+                            if (nl && base) {
+                                // case-insensitive contains "ntoskrnl"
+                                UCHAR low[64]; for (ULONG k = 0; k < nl; k++) low[k] = (UCHAR)tolower((int)name[k]);
+                                low[nl] = 0;
+                                if (strstr((CHAR*)low, "ntoskrnl")) { *out = base; break; }
+                            }
+                        }
+                    }
+                    ExFreePoolWithTag(buf, 'VANT');
+                }
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            *out = 0;
+        }
+        st = STATUS_SUCCESS;
+        outLen = sizeof(unsigned long long);
+        break;
+    }
     default:
         break;
     }
