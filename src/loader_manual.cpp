@@ -43,9 +43,11 @@ static std::map<std::string, std::map<std::string, unsigned long long>> g_export
 static HANDLE g_self = INVALID_HANDLE_VALUE;
 static bool g_kernelReadOk = false;
 
-// Stub allocator (increment 1): user VA.
+// Stub allocator (increment 1): user VA, executable (mapped driver code runs
+// from here in harness mode). Kernel-VA alloc is increment 4.
 static void* DemoAlloc(SIZE_T size, void*) {
-    return VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    return VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE,
+                        PAGE_EXECUTE_READWRITE);
 }
 
 // Kernel read: system VA lives in every process address space on x64.
@@ -177,6 +179,11 @@ static void StubKeStackAttachProcess(void* p, void* apc) { (void)p; (void)apc; s
 static void StubKeUnstackDetachProcess(void* apc) { (void)apc; std::cout << "[stub] KeUnstackDetachProcess\n"; }
 static void StubObDereferenceObject(void* o) { (void)o; std::cout << "[stub] ObDereferenceObject\n"; }
 
+// /GS security-cookie stubs (data + check + SEH handler).
+static unsigned long long g_vanta_cookie = 0x1234567890ABCDEF;
+static void StubSecurityCheckCookie(unsigned long long c) { (void)c; }
+static void StubGsHandlerCheckSeh() { }
+
 // Harness resolver: kernel API names -> user-mode stubs; anything else -> demo.
 static void* HarnessResolve(const char* composed, void*) {
     std::string s(composed);
@@ -191,10 +198,30 @@ static void* HarnessResolve(const char* composed, void*) {
     if (fn == "KeStackAttachProcess") return reinterpret_cast<void*>(StubKeStackAttachProcess);
     if (fn == "KeUnstackDetachProcess") return reinterpret_cast<void*>(StubKeUnstackDetachProcess);
     if (fn == "ObDereferenceObject") return reinterpret_cast<void*>(StubObDereferenceObject);
+    if (fn == "__security_cookie") return reinterpret_cast<void*>(&g_vanta_cookie);
+    if (fn == "__security_check_cookie") return reinterpret_cast<void*>(StubSecurityCheckCookie);
+    if (fn == "__GSHandlerCheck_SEH") return reinterpret_cast<void*>(StubGsHandlerCheckSeh);
     return DemoResolve(composed, nullptr);
 }
 
+// C-only helper so __try is allowed (no C++ objects / unwinding in frame).
+static unsigned long long g_faultAddr = 0;
+static long HarnessCallEntry(void* entry, void* drvObj, void* regPath) {
+    typedef long (*EntryFn)(void*, void*);
+    __try {
+        return reinterpret_cast<EntryFn>(entry)(drvObj, regPath);
+    } __except (
+        (g_faultAddr = (unsigned long long)
+            GetExceptionInformation()->ExceptionRecord->ExceptionAddress,
+         EXCEPTION_EXECUTE_HANDLER)
+        ) {
+        std::cout << "[map] fault addr 0x" << std::hex << g_faultAddr << std::dec << "\n";
+        return static_cast<long>(GetExceptionCode());
+    }
+}
+
 int main(int argc, char** argv) {
+    std::cout << std::unitbuf;
     std::string path = "build\\vanta.sys";
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -242,11 +269,17 @@ int main(int argc, char** argv) {
     std::cout << "[map] size   " << md.size << "\n";
     std::cout << "[map] entry  " << md.entry << "\n";
 
+    unsigned char first16[16] = {0};
+    memcpy(first16, md.entry, 16);
+    std::cout << "[map] entry bytes: ";
+    for (int i = 0; i < 16; i++)
+        std::cout << std::hex << (int)first16[i] << " ";
+    std::cout << std::dec << "\n";
+
     if (harness) {
-        typedef long (*EntryFn)(void*, void*);
         unsigned char drvObj[512] = {0};
         unsigned char regPath[128] = {0};
-        long st = reinterpret_cast<EntryFn>(md.entry)(drvObj, regPath);
+        long st = HarnessCallEntry(md.entry, drvObj, regPath);
         std::cout << "[map] DriverEntry returned 0x" << std::hex << st << std::dec << "\n";
         if (st != 0) { std::cerr << "[map] DriverEntry failed\n"; return 1; }
     }

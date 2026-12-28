@@ -137,3 +137,9 @@ Append-only. Dated entries. Never rewrite history, only append.
 - NtQuerySystemInformation(11) fixed (first call always returns 0xC0000004 length-mismatch; ignore rc, use retLen). Enumerated 217 kernel modules. VERIFIED.
 - ISSUE: kernel-read primitive via ReadProcessMemory-on-self at kernel VA FAILS (system VA not readable through user-mode self handle). Resolver falls back to demo (user-mode GetProcAddress); map still completes.
 - Next (increment 3): kernel-VA allocation + entry invocation; re-resolve kernel imports once driver executes in kernel context.
+
+## 2026-12-28 — Increment 3: harness DriverEntry OK
+
+- User-mode harness: stub kernel APIs (IoCreateDevice/SymbolicLink/Delete/Dereference, PsLookupProcessByProcessId, KeStackAttach/Unstack, /GS cookie+check+SEH) + HarnessResolve; call mapped DriverEntry under SEH.
+- Debug path: fault-at-entry localized to missing EXECUTE permission on DemoAlloc (PAGE_READWRITE) → fixed to PAGE_EXECUTE_READWRITE. DriverEntry then returned 0x0 (STATUS_SUCCESS). VERIFIED.
+- Increment 3 complete: map + entry invocation proven in user mode. Kernel-VA alloc + true kernel execution = increment 4.
