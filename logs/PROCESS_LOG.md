@@ -107,3 +107,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - VantaScan.exe built (cl, advapi32+psapi). Elevated smoke runs progressed: error 5 (non-elevated SCM) → error 3 (relative ImagePath; fixed via GetFullPathNameW + ChangeServiceConfigW for stale service) → error 577 (signature rejected, testsigning off + self-signed cert). Expected chain; loader mechanics proven to the kernel signature check.
 - Decision point for operator: Path A disable Secure Boot in firmware then testsigning on (fast dev loop); Path B keep Secure Boot, buy EV cert, attestation-sign (production path, no reboot-for-testsigning needed).
 - Game currently DOWN (only RiotClientServices/CrashHandler running); live scan test waits for driver load.
+
+## 2026-12-28 — Path A chosen: testsigning enabled
+
+- Operator disabled Secure Boot in firmware; `Confirm-SecureBootUEFI` = False (verified).
+- Elevated `bcdedit /set testsigning on` succeeded; `bcdedit /v` shows `testsigning Yes`. No errors.
+- Reboot required for testsigning to take effect (operator action, pending).
+- Post-reboot plan: elevated VantaScan load (driver service + device open), then operator launches game → anchor scan (IOCTL_VANTA_READ, 128 MiB, 4 patterns).
