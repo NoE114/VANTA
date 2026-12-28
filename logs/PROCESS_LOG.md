@@ -101,3 +101,9 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Self-signed test cert `CN=VANTA Test Signing` created (CurrentUser\My), `vanta.sys` signed with SDK signtool (SHA256). Verify chain warning expected for self-signed test cert.
 - Operator physical steps queued: enable test signing (`bcdedit /set testsigning on`, admin) + reboot. Secure Boot stays ON. Game/IDA not needed for this step.
 - Next after reboot: service-load vanta.sys + live memory string scanner (IOCTL_VANTA_READ) for PlayerController-class anchors.
+
+## 2026-12-28 — Loader smoke test: reached signature wall
+
+- VantaScan.exe built (cl, advapi32+psapi). Elevated smoke runs progressed: error 5 (non-elevated SCM) → error 3 (relative ImagePath; fixed via GetFullPathNameW + ChangeServiceConfigW for stale service) → error 577 (signature rejected, testsigning off + self-signed cert). Expected chain; loader mechanics proven to the kernel signature check.
+- Decision point for operator: Path A disable Secure Boot in firmware then testsigning on (fast dev loop); Path B keep Secure Boot, buy EV cert, attestation-sign (production path, no reboot-for-testsigning needed).
+- Game currently DOWN (only RiotClientServices/CrashHandler running); live scan test waits for driver load.
