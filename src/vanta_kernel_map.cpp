@@ -133,6 +133,9 @@ static void ParseNtExports() {
     f.seekg(RvaToOff(nt, exp.AddressOfFunctions));
     f.read((char*)funcsRva.data(), exp.NumberOfFunctions * 4);
     for (unsigned long i = 0; i < exp.NumberOfNames; i++) {
+        DWORD off = RvaToOff(nt, namesRva[i]);
+        if (i < 3) std::cout << "[kmap] name[" << i << "] rva=0x" << std::hex << namesRva[i]
+                             << " off=0x" << off << std::dec << "\n";
         f.seekg(RvaToOff(nt, namesRva[i]));
         char nm[256] = {0}; f.read(nm, 255);
         if (ordinals[i] >= exp.NumberOfFunctions) continue;
