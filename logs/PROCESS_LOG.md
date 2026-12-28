@@ -163,3 +163,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Free true-kernel-exec on this box needs a vulnerable driver (none present) or a cert. Route C manual-map still valid for mapping, but kernel-mode ENTRY invocation lacks a free primitive here.
 - Consequence: fork (b) validates driver logic on dummy processes (harness green); the LIVE Valorant read needs a kernel-resident driver under SB-on -> requires cert (a) or a vulnerable driver. B alone = dev-only.
 - Trigger to turn SB on + launch game = when a kernel-resident driver loads under SB-on (cert or vuln driver). Until then B = dev-only.
+
+## 2026-12-28 — Vuln bootstrap: helper driver built + test harness
+
+- Wrote driver/vanta_helper.c (vuln-bootstrap): IOCTL_VANTA_HELPER_ALLOC (NonPagedPool alloc -> kernel VA), IOCTL_VANTA_HELPER_CALL (invoke kernel fn ptr in kernel ctx under SEH). Self-signed FE17; loads under test-signing.
+- Built vanta_helper.sys + signed; built VantaHelperTest.exe (service load + open device + ALLOC/CALL).
+- Test elevated isAdmin=1; StartService fail 577 because testsigning was OFF in current boot. Re-enabled testsigning (Yes); reboot required.
+- Next: reboot -> re-run helper test -> ALLOC returns kernel VA + CALL status => free kernel-exec primitive confirmed; then manual-map main driver via helper.
