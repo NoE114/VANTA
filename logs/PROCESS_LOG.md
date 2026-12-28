@@ -114,3 +114,9 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Elevated `bcdedit /set testsigning on` succeeded; `bcdedit /v` shows `testsigning Yes`. No errors.
 - Reboot required for testsigning to take effect (operator action, pending).
 - Post-reboot plan: elevated VantaScan load (driver service + device open), then operator launches game → anchor scan (IOCTL_VANTA_READ, 128 MiB, 4 patterns).
+
+## 2026-12-28 — Constraint: Valorant requires Secure Boot ON
+
+- Operator empirical: VALORANT will not run with Secure Boot disabled. Path A (SB off + testsigning) incompatible with live game testing. VERIFIED (operator machine).
+- Reroute: Path A′ — Secure Boot ON + VANTA test cert imported into LocalMachine\TrustedRoot so the self-signed chain validates under SB-on kernel policy. EV cert remains the production (customer-machine) signing path.
+- Cert exported to build\vanta_test_cert.cer for import.
