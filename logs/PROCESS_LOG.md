@@ -170,3 +170,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - Built vanta_helper.sys + signed; built VantaHelperTest.exe (service load + open device + ALLOC/CALL).
 - Test elevated isAdmin=1; StartService fail 577 because testsigning was OFF in current boot. Re-enabled testsigning (Yes); reboot required.
 - Next: reboot -> re-run helper test -> ALLOC returns kernel VA + CALL status => free kernel-exec primitive confirmed; then manual-map main driver via helper.
+
+## 2026-12-28 — Helper validated (no reboot); root cause of 5 reboots
+
+- 5x auto-reboot root cause: bugcheck 0x1E / 0xc0000005 = unhandled kernel AV. Un-hardened helper called a null fn ptr in kernel (test CALL fn=0) and dispatch lacked SEH.
+- Hardened helper: whole-dispatch __try/__except + null-fn guard (STATUS_INVALID_PARAMETER). Re-run (elevated, testsigning on, SB off): service started, device open, ALLOC va 0xffffd08a841f0000 (kernel-range), CALL status 0xc000000d (null guard). NO reboot. VERIFIED.
+- Free kernel-exec primitive (alloc + kernel call) confirmed via helper under test-signing.
+- Next: manual-map main driver (vanta.sys) via helper ALLOC + helper CALL(DriverEntry) to get driver resident in kernel (boot1). Live Valorant scan still constrained by SB-on requirement (cert or manual-map under SB-on).

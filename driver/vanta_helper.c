@@ -26,6 +26,7 @@ static NTSTATUS HelperDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     NTSTATUS st = STATUS_INVALID_DEVICE_REQUEST;
     ULONG outLen = 0;
 
+    __try {
     switch (info) {
     case IOCTL_VANTA_HELPER_ALLOC: {
         if (loc->Parameters.DeviceIoControl.InputBufferLength < sizeof(VANTA_HELPER_ALLOC_IN)) break;
@@ -45,10 +46,14 @@ static NTSTATUS HelperDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         PVANTA_HELPER_CALL_IN in = (PVANTA_HELPER_CALL_IN)Irp->AssociatedIrp.SystemBuffer;
         PVANTA_HELPER_CALL_OUT out = (PVANTA_HELPER_CALL_OUT)Irp->AssociatedIrp.SystemBuffer;
         typedef long (*Fn)(unsigned long long);
-        __try {
-            out->status = (long)((Fn)in->fn)(in->arg);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            out->status = (long)GetExceptionCode();
+        if (in->fn == 0) {
+            out->status = (long)STATUS_INVALID_PARAMETER;
+        } else {
+            __try {
+                out->status = (long)((Fn)in->fn)(in->arg);
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                out->status = (long)GetExceptionCode();
+            }
         }
         st = STATUS_SUCCESS;
         outLen = sizeof(VANTA_HELPER_CALL_OUT);
@@ -56,6 +61,10 @@ static NTSTATUS HelperDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
     }
     default:
         break;
+    }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        st = STATUS_ACCESS_VIOLATION;
+        outLen = 0;
     }
 
     Irp->IoStatus.Status = st;
