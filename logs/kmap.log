@@ -3,3 +3,10 @@
 [kmap] using preferred ImageBase 0x140000000
 [kmap] ntoskrnl base 0x140000000 exports 15
 [kmap] helper device fail (load helper first: run VantaHelperTest.exe as admin)
+[kmap] qsi count=221
+[kmap] entry0 hex: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 45 1 0 40 80 8 0 0 0 0 97 0 15 0 5c 53 79 73 74 65 6d 52 6f 6f 74 5c 73 79 73 74 65 6d 33 32 
+[kmap] using preferred ImageBase 0x140000000
+[kmap] ntoskrnl base 0x140000000 exports 15
+[kmap] helper ready
+[kmap] qsi count=222
+[kmap] entry0 hex: 0 0 0 0 0 0

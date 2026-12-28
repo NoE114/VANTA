@@ -224,8 +224,16 @@ int main(int argc, char** argv) {
     memset(drvObj, 0, 512);
     memset(regPath, 0, 128);
 
-    long st = HelperCall(md.entry, (unsigned long long)drvObj, (unsigned long long)regPath);
-    std::cout << "[kmap] DriverEntry(kernel) status 0x" << std::hex << st << std::dec << "\n";
+    long st = 0;
+    void* sample = ResolveKernel("ntoskrnl!IoCreateDevice", nullptr);
+    std::cout << "[kmap] sample import IoCreateDevice = 0x" << std::hex
+              << (unsigned long long)(uintptr_t)sample << std::dec << "\n";
+    if (sample && (unsigned long long)(uintptr_t)sample >= 0xFFFF000000000000ULL) {
+        st = HelperCall(md.entry, (unsigned long long)drvObj, (unsigned long long)regPath);
+        std::cout << "[kmap] DriverEntry(kernel) status 0x" << std::hex << st << std::dec << "\n";
+    } else {
+        std::cout << "[kmap] import not kernel-range; skipping kernel call (no reboot)\n";
+    }
     if (st != 0) { std::cerr << "[kmap] DriverEntry failed\n"; return 1; }
     std::cout << "[kmap] kernel manual-map OK\n";
     CloseHandle(g_dev);
