@@ -47,7 +47,7 @@ bool VANTA_ManualMapPe(const unsigned char* img, SIZE_T imgSize,
     std::memset(kBase, 0, opt->SizeOfImage);
 
     // 2. copy headers + sections
-    std::memcpy(kBase, img, fh->SizeOfHeaders);
+    std::memcpy(kBase, img, opt->SizeOfHeaders);
     for (int i = 0; i < fh->NumberOfSections; i++) {
         const IMAGE_SECTION_HEADER* s = &secs[i];
         if (s->SizeOfRawData == 0) continue;
@@ -91,7 +91,7 @@ bool VANTA_ManualMapPe(const unsigned char* img, SIZE_T imgSize,
             kBase + impDir.VirtualAddress);
         for (; imp->Name != 0; imp++) {
             const char* moduleName = reinterpret_cast<const char*>(kBase + imp->Name);
-            const IMAGE_THUNK_DATA64* thunk = reinterpret_cast<const IMAGE_THUNK_DATA64*>(
+            IMAGE_THUNK_DATA64* thunk = reinterpret_cast<IMAGE_THUNK_DATA64*>(
                 kBase + (imp->FirstThunk ? imp->FirstThunk : imp->OriginalFirstThunk));
             for (; thunk->u1.AddressOfData != 0; thunk++) {
                 const char* fnName = nullptr;
