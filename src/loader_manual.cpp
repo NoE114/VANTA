@@ -246,6 +246,17 @@ static long HarnessCallEntry(void* entry, void* drvObj, void* regPath) {
     }
 }
 
+// C-only helper: call a resolved kernel function under SEH (ring-3 fault safe).
+static void* KAllocTry(unsigned long type, unsigned long long size,
+                       unsigned long tag, void* fn) {
+    typedef void* (*Fn)(unsigned long, unsigned long long, unsigned long);
+    __try {
+        return reinterpret_cast<Fn>(fn)(type, size, tag);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+
 int main(int argc, char** argv) {
     std::cout << std::unitbuf;
     std::string path = "build\\vanta.sys";
@@ -301,6 +312,21 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 16; i++)
         std::cout << std::hex << (int)first16[i] << " ";
     std::cout << std::dec << "\n";
+
+    // Increment-5 experiment: free kernel-VA allocation primitive.
+    // Resolve ExAllocatePoolWithTag from ntoskrnl and call it from user mode;
+    // a kernel-range return proves the allocation primitive is viable.
+    typedef void* (*KAllocFn)(unsigned long, unsigned long long, unsigned long);
+    void* (*kAlloc)(const char*, void*) = KernelResolve;
+    void* (*allocFn)(unsigned long, unsigned long long, unsigned long) =
+        reinterpret_cast<void* (*)(unsigned long, unsigned long long, unsigned long)>(
+            kAlloc("ntoskrnl!ExAllocatePoolWithTag", nullptr));
+    if (allocFn) {
+        void* kp = KAllocTry(0 /*NonPagedPool*/, 4096, 0x544E4156 /*'VANT'*/, allocFn);
+        std::cout << "[map] ExAllocatePoolWithTag -> 0x" << std::hex << kp << std::dec << "\n";
+    } else {
+        std::cout << "[map] ExAllocatePoolWithTag unresolved\n";
+    }
 
     if (harness) {
         unsigned char drvObj[512] = {0};

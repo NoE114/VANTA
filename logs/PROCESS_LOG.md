@@ -149,3 +149,10 @@ Append-only. Dated entries. Never rewrite history, only append.
 - RPM dead for kernel VA (self + System process both fail). Free workaround: parse on-disk kernel PE export dir (C:\Windows\System32\<mod>.exe) + enumerated base => addr = base + exportRVA. No kernel-read needed. VERIFIED (map with resolver "kernel-on-disk", exit 0).
 - makecat CDF kept failing (0x57); catalog route parked. WHQL/self-signed service load still 577 under SB-on.
 - Next (increment 5): kernel-VA allocation + true kernel-mode entry invocation so real kernel APIs run and the device/symlink go live.
+
+## 2026-12-28 — Boot1 (SB off, testsigning on): service-load signature issue
+
+- testsigning=Yes confirmed after reboot (SB off). Service load STILL fails: SCM 7000 "cannot verify the digital signature."
+- Diagnosed: PE signature verifies (/pa pass, FE17 VANTA Kernel Test, has Code-Signing + Kernel EKUs, imported to LocalMachine\Root). Missing piece for kernel load = catalog; inf2cat absent from this SDK bin, makecat CDF keeps failing (0x57). Catalog route parked.
+- Decision: validate driver logic via manual-map harness (increment 3, green); get driver into kernel via route C manual-map (signature-free) rather than service load.
+- No reboot needed now. Increment 5 (kernel-VA alloc + kernel entry) next; once manual-mapped driver runs in kernel, operator turns SB on + launches game for live scan.
