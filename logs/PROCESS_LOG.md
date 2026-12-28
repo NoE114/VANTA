@@ -143,3 +143,9 @@ Append-only. Dated entries. Never rewrite history, only append.
 - User-mode harness: stub kernel APIs (IoCreateDevice/SymbolicLink/Delete/Dereference, PsLookupProcessByProcessId, KeStackAttach/Unstack, /GS cookie+check+SEH) + HarnessResolve; call mapped DriverEntry under SEH.
 - Debug path: fault-at-entry localized to missing EXECUTE permission on DemoAlloc (PAGE_READWRITE) → fixed to PAGE_EXECUTE_READWRITE. DriverEntry then returned 0x0 (STATUS_SUCCESS). VERIFIED.
 - Increment 3 complete: map + entry invocation proven in user mode. Kernel-VA alloc + true kernel execution = increment 4.
+
+## 2026-12-28 — Increment 4: on-disk kernel import resolver
+
+- RPM dead for kernel VA (self + System process both fail). Free workaround: parse on-disk kernel PE export dir (C:\Windows\System32\<mod>.exe) + enumerated base => addr = base + exportRVA. No kernel-read needed. VERIFIED (map with resolver "kernel-on-disk", exit 0).
+- makecat CDF kept failing (0x57); catalog route parked. WHQL/self-signed service load still 577 under SB-on.
+- Next (increment 5): kernel-VA allocation + true kernel-mode entry invocation so real kernel APIs run and the device/symlink go live.

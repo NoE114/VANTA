@@ -43,6 +43,8 @@ static std::map<std::string, std::map<std::string, unsigned long long>> g_export
 static HANDLE g_self = INVALID_HANDLE_VALUE;
 static bool g_kernelReadOk = false;
 
+static void* DemoResolve(const char* name, void*);
+
 // Stub allocator (increment 1): user VA, executable (mapped driver code runs
 // from here in harness mode). Kernel-VA alloc is increment 4.
 static void* DemoAlloc(SIZE_T size, void*) {
@@ -50,9 +52,18 @@ static void* DemoAlloc(SIZE_T size, void*) {
                         PAGE_EXECUTE_READWRITE);
 }
 
-// Kernel read: system VA lives in every process address space on x64.
+// Kernel read: try the System-process handle (pid 4) first; its address space
+// includes kernel VA. Fall back to self handle.
 static bool KernelRead(unsigned long long addr, void* buf, unsigned long size) {
+    static HANDLE g_sys = INVALID_HANDLE_VALUE;
     SIZE_T done = 0;
+    if (g_sys == INVALID_HANDLE_VALUE)
+        g_sys = OpenProcess(PROCESS_VM_READ, FALSE, 4);
+    if (g_sys != INVALID_HANDLE_VALUE) {
+        if (ReadProcessMemory(g_sys, reinterpret_cast<LPCVOID>(addr), buf, size, &done)
+            && done == size) return true;
+    }
+    done = 0;
     return ReadProcessMemory(g_self, reinterpret_cast<LPCVOID>(addr), buf, size, &done)
         && done == size;
 }
@@ -81,37 +92,52 @@ static void PopulateKernelModules() {
     }
 }
 
-// Parse a kernel module's export directory through KernelRead.
+// Parse a kernel module's export directory from its ON-DISK PE file
+// (no kernel-read needed); addresses = enumerated base + export RVA.
 static void ParseKernelExports(const KModule& m) {
     auto& map = g_exports[m.name];
     if (!map.empty()) return;
 
+    // Derive an on-disk path from the module's full path name.
+    std::string full = m.name;
+    auto slash = full.find_last_of("\\");
+    std::string baseName = (slash == std::string::npos) ? full : full.substr(slash + 1);
+    std::string path = "C:\\Windows\\System32\\" + baseName;
+
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return;
     IMAGE_DOS_HEADER dos;
-    if (!KernelRead(m.base, &dos, sizeof(dos))) return;
+    f.read(reinterpret_cast<char*>(&dos), sizeof(dos));
+    if (f.gcount() != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) return;
+    f.seekg(dos.e_lfanew);
     IMAGE_NT_HEADERS64 nt;
-    if (!KernelRead(m.base + dos.e_lfanew, &nt, sizeof(nt))) return;
+    f.read(reinterpret_cast<char*>(&nt), sizeof(nt));
+    if (f.gcount() != sizeof(nt) || nt.Signature != IMAGE_NT_SIGNATURE) return;
 
     const IMAGE_DATA_DIRECTORY& ed =
         nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
     if (ed.VirtualAddress == 0) return;
 
+    f.seekg(ed.VirtualAddress);
     IMAGE_EXPORT_DIRECTORY exp;
-    if (!KernelRead(m.base + ed.VirtualAddress, &exp, sizeof(exp))) return;
+    f.read(reinterpret_cast<char*>(&exp), sizeof(exp));
+    if (f.gcount() != sizeof(exp)) return;
     if (exp.NumberOfNames == 0 || exp.NumberOfFunctions == 0) return;
 
     std::vector<unsigned long> namesRva(exp.NumberOfNames);
-    if (!KernelRead(m.base + exp.AddressOfNames, namesRva.data(),
-                    exp.NumberOfNames * 4)) return;
+    f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfNames));
+    f.read(reinterpret_cast<char*>(namesRva.data()), exp.NumberOfNames * 4);
     std::vector<unsigned short> ordinals(exp.NumberOfNames);
-    if (!KernelRead(m.base + exp.AddressOfNameOrdinals, ordinals.data(),
-                    exp.NumberOfNames * 2)) return;
+    f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfNameOrdinals));
+    f.read(reinterpret_cast<char*>(ordinals.data()), exp.NumberOfNames * 2);
     std::vector<unsigned long> funcsRva(exp.NumberOfFunctions);
-    if (!KernelRead(m.base + exp.AddressOfFunctions, funcsRva.data(),
-                    exp.NumberOfFunctions * 4)) return;
+    f.seekg(ed.VirtualAddress + offsetof(IMAGE_EXPORT_DIRECTORY, AddressOfFunctions));
+    f.read(reinterpret_cast<char*>(funcsRva.data()), exp.NumberOfFunctions * 4);
 
     for (unsigned long i = 0; i < exp.NumberOfNames; i++) {
+        f.seekg(ed.VirtualAddress + namesRva[i]);
         char nm[256] = {0};
-        if (!KernelRead(m.base + namesRva[i], nm, 255)) continue;
+        f.read(nm, 255);
         if (ordinals[i] >= exp.NumberOfFunctions) continue;
         map[nm] = m.base + funcsRva[ordinals[i]];
     }
@@ -133,7 +159,7 @@ static void* KernelResolve(const char* composed, void*) {
         for (char& c : ln) c = (char)tolower((unsigned char)c);
         if (ln.find(mod) != std::string::npos) { target = &m; break; }
     }
-    if (!target) return nullptr;
+    if (!target) return DemoResolve(composed, nullptr);
     ParseKernelExports(*target);
     auto it = g_exports[target->name].find(fn);
     if (it == g_exports[target->name].end()) return nullptr;
@@ -246,10 +272,10 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++)
         if (std::string(argv[i]) == "--harness") harness = true;
 
-    VANTA_ResolveFn resolve = harness ? HarnessResolve
-                                      : (g_kernelReadOk ? KernelResolve : DemoResolve);
+    VANTA_ResolveFn resolve = harness ? (VANTA_ResolveFn)HarnessResolve
+                                      : (VANTA_ResolveFn)KernelResolve;
     std::cout << "[map] resolver: "
-              << (harness ? "harness" : (g_kernelReadOk ? "kernel" : "demo")) << "\n";
+              << (harness ? "harness" : "kernel-on-disk") << "\n";
 
     std::ifstream f(path, std::ios::binary);
     if (!f) { std::cerr << "[map] open fail: " << path << "\n"; return 1; }
