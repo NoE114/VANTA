@@ -45,12 +45,12 @@ static NTSTATUS HelperDispatch(PDEVICE_OBJECT DeviceObject, PIRP Irp) {
         if (loc->Parameters.DeviceIoControl.OutputBufferLength < sizeof(VANTA_HELPER_CALL_OUT)) break;
         PVANTA_HELPER_CALL_IN in = (PVANTA_HELPER_CALL_IN)Irp->AssociatedIrp.SystemBuffer;
         PVANTA_HELPER_CALL_OUT out = (PVANTA_HELPER_CALL_OUT)Irp->AssociatedIrp.SystemBuffer;
-        typedef long (*Fn)(unsigned long long);
+        typedef long (*Fn)(unsigned long long, unsigned long long);
         if (in->fn == 0) {
             out->status = (long)STATUS_INVALID_PARAMETER;
         } else {
             __try {
-                out->status = (long)((Fn)in->fn)(in->arg);
+                out->status = (long)((Fn)in->fn)(in->arg1, in->arg2);
             } __except (EXCEPTION_EXECUTE_HANDLER) {
                 out->status = (long)GetExceptionCode();
             }

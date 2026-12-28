@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
     // CALL: invoke a trivial kernel function. Use a resolved ntoskrnl-style
     // pointer is hard here; instead call with fn = 0 to verify SEH path returns
     // a status rather than crashing.
-    VANTA_HELPER_CALL_IN ci{}; ci.fn = 0; ci.arg = 0;
+    VANTA_HELPER_CALL_IN ci{}; ci.fn = 0; ci.arg1 = 0; ci.arg2 = 0;
     VANTA_HELPER_CALL_OUT co{};
     if (DeviceIoControl(dev, IOCTL_VANTA_HELPER_CALL, &ci, sizeof(ci), &co, sizeof(co), &ret, nullptr)) {
         std::cout << "[helper] CALL status 0x" << std::hex << co.status << std::dec << "\n";

@@ -47,7 +47,7 @@ typedef struct _VANTA_BASE_OUT {
 
 typedef struct _VANTA_HELPER_ALLOC_IN { unsigned long long size; } VANTA_HELPER_ALLOC_IN, *PVANTA_HELPER_ALLOC_IN;
 typedef struct _VANTA_HELPER_ALLOC_OUT { unsigned long long va; } VANTA_HELPER_ALLOC_OUT, *PVANTA_HELPER_ALLOC_OUT;
-typedef struct _VANTA_HELPER_CALL_IN { unsigned long long fn; unsigned long long arg; } VANTA_HELPER_CALL_IN, *PVANTA_HELPER_CALL_IN;
+typedef struct _VANTA_HELPER_CALL_IN { unsigned long long fn; unsigned long long arg1; unsigned long long arg2; } VANTA_HELPER_CALL_IN, *PVANTA_HELPER_CALL_IN;
 typedef struct _VANTA_HELPER_CALL_OUT { long status; } VANTA_HELPER_CALL_OUT, *PVANTA_HELPER_CALL_OUT;
 
 #endif /* VANTA_IOCTL_H */
