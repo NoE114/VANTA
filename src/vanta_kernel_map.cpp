@@ -188,12 +188,12 @@ static void* ResolveKernel(const char* composed, void*) {
 static bool LoadHelperService(const std::wstring& sysPath) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE);
     if (!scm) return false;
-    SC_HANDLE svc = CreateServiceW(scm, L"VantaHelper2", L"VANTA helper",
+    SC_HANDLE svc = CreateServiceW(scm, L"VantaHelper3", L"VANTA helper",
         SERVICE_ALL_ACCESS, SERVICE_KERNEL_DRIVER, SERVICE_DEMAND_START,
         SERVICE_ERROR_NORMAL, sysPath.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
     if (!svc) {
         if (GetLastError() == ERROR_SERVICE_EXISTS)
-            svc = OpenServiceW(scm, L"VantaHelper2", SERVICE_START | SERVICE_QUERY_STATUS);
+            svc = OpenServiceW(scm, L"VantaHelper3", SERVICE_START | SERVICE_QUERY_STATUS);
         if (!svc) { CloseServiceHandle(scm); return false; }
     }
     BOOL started = StartServiceW(svc, 0, nullptr);
@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
     std::wstring exeDir = exePath;
     auto slash = exeDir.find_last_of(L"\\");
     if (slash != std::wstring::npos) exeDir = exeDir.substr(0, slash);
-    std::wstring sys = exeDir + L"\\vanta_helper2.sys";
+    std::wstring sys = exeDir + L"\\vanta_helper3.sys";
     std::string drvPath(exeDir.begin(), exeDir.end());
     drvPath += "\\vanta.sys";
     if (argc > 1) {
@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
               << " exports " << std::dec << g_ntExports.size() << "\n";
 
     LoadHelperService(sys); // best-effort; helper may already be running
-    g_dev = CreateFileW(L"\\\\.\\VantaHelper2", GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    g_dev = CreateFileW(L"\\\\.\\VantaHelper3", GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (g_dev == INVALID_HANDLE_VALUE) {
         std::cerr << "[kmap] helper device fail (load helper first: run VantaHelperTest.exe as admin)\n";
         return 1;

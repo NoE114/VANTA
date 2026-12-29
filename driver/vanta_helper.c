@@ -9,8 +9,8 @@
 #include <ntddk.h>
 #include "vanta_ioctl.h"
 
-#define HELPER_DEVICE_NAME L"\\Device\\VantaHelper2"
-#define HELPER_LINK_NAME   L"\\??\\VantaHelper2"
+#define HELPER_DEVICE_NAME L"\\Device\\VantaHelper3"
+#define HELPER_LINK_NAME   L"\\??\\VantaHelper3"
 
 static NTSTATUS HelperSimple(PDEVICE_OBJECT d, PIRP irp) {
     (void)d;
@@ -76,8 +76,9 @@ extern LIST_ENTRY PsLoadedModuleList;
         unsigned long long* out = (unsigned long long*)Irp->AssociatedIrp.SystemBuffer;
         *out = 0;
         __try {
-            PLIST_ENTRY cur = &PsLoadedModuleList;
-            for (PLIST_ENTRY e = cur->Flink; e != cur && e != NULL; e = e->Flink) {
+            PLIST_ENTRY cur = (PLIST_ENTRY)&PsLoadedModuleList;
+            ULONG guard = 0;
+            for (PLIST_ENTRY e = cur->Flink; e != cur && e != NULL && guard < 4096; e = e->Flink, guard++) {
                 VANTA_LDR* ldr = CONTAINING_RECORD(e, VANTA_LDR, InMemoryOrderLinks);
                 if (ldr->BaseDllName.Length >= 12 && ldr->BaseDllName.Buffer) {
                     if (_wcsnicmp(ldr->BaseDllName.Buffer, L"ntoskrnl.exe", 12) == 0) {
